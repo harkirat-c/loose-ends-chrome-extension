@@ -2,26 +2,58 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: early setup.** The toolbar icon opens a placeholder side panel. Form tracking isn't built yet.
+**Status: in progress.** It notices forms you start and saves them, but the side panel is still a placeholder and doesn't list them yet.
 
 ## Setup
-Needs Node 24 or newer and Chrome 114 or newer.
+Needs Node 24 or newer and Chrome 140 or newer.
 
 1. Run `npm install`, then `npm run build`.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `dist` folder.
 
-`npm run check` runs the typecheck, lint, tests and build. `npm run dev` rebuilds on change.
+`npm run check` runs the typecheck, lint, tests and build. `npm run dev` rebuilds on change (macOS and Linux).
+
+`npm run demo` serves a page of test forms at `http://localhost:5173`. The words beside each form and field show how they are classified, and the links at the top show what would be saved.
 
 ## How it works
-A service worker (`src/background`) makes the toolbar icon open the side panel (`src/panel`).
+A content script (`src/content`) runs on each page and listens for typing. When the number of filled fields changes, it tells the service worker, which checks the message and saves the form. A form counts as left when you go to another page, close the tab or restart Chrome.
+
+A service worker (`src/background`) makes the toolbar icon open the side panel (`src/panel`). It also locks the extension's storage, so scripts running in web pages can't read it.
+
+`src/content/fields.ts` sorts form fields into ordinary ones and ones to skip: passwords, payments, one-time codes, search boxes, and fields you can't fill in. It uses the field's type, autofill hints, name and label, never its value.
+
+`src/content/forms.ts` then decides whether the whole form may be tracked. It skips logins, payments, one-time codes, searches and forms with fewer than two ordinary fields. It uses the fields, the buttons and the form's own name and address.
+
+`src/content/tracker.ts` counts the fields you filled in. It looks at a value only to see whether it is empty, and it ignores typing faked by scripts. If a tracked form turns out to be a login, payment or code form, it is forgotten.
+
+`src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
+
+`src/shared/entries.ts` holds the rules for the list. A form is added once two fields are filled, and the same page is listed once even if it is open in several tabs. Clearing the form removes it.
+
+`src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is reported rather than replaced.
+
+`src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept.
 
 ## Privacy
-The extension reads no pages, saves nothing and makes no network requests. Chrome cannot enable it in incognito.
+For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. This stays in Chrome's local storage on your device.
+
+It never saves or logs what you type, and it makes no network requests. Chrome cannot enable it in incognito.
 
 | Permission | Why |
 |---|---|
 | `sidePanel` | Show the panel |
+| `storage` | Save the list on this device |
+| Runs on all `http` and `https` pages | Forms can be anywhere, so it has to be able to notice one on any site. Chrome words this as "Read and change all your data on all websites" |
 
 ## Known limits
-It does not track forms yet.
+- The side panel doesn't show the saved forms yet, and submitting a form isn't noticed yet, so a finished form stays saved.
+- Tabs that were open before you installed the extension aren't tracked until you reload them.
+- If you leave a form and come back, only the fields you edit after coming back are counted.
+- Only forms built with a `<form>` element are tracked, and not those inside iframes.
+- Page titles are saved as they are, so a title that contains personal info would be too.
+- Sensitive fields with no type or autofill hint are recognised by English names and labels only. The same goes for form buttons.
+- Some short sign-up forms look the same as logins, so they are skipped.
+- Address forms with a button such as "Continue to payment" are skipped as payments.
+- A page that needs a query the cleaner doesn't recognise will reopen without it, which may be the wrong place.
+- The path is kept whole, so personal info a site puts there, such as `/users/jane`, would be saved.
+- Two forms on the same page share one entry.

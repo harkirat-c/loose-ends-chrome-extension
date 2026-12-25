@@ -9,3 +9,25 @@
 **Lint rules back up the privacy rules.** ESLint rejects inserting HTML, common network calls and `console.log`. Review alone was rejected because it is easy to miss one. Lint can't catch every route, so review still matters.
 
 **Permissions arrive with the code that uses them.** Asking for storage and site access during setup was rejected, so each request can be checked against working code. A test fails if the manifest asks for more.
+
+**Read names and labels, not just field types.** Many sites use plain text boxes for card numbers and codes, so relying on `type` and `autocomplete` was rejected. When a name is ambiguous, the field is treated as sensitive, because missing a form is better than tracking a sensitive one.
+
+**Skip the whole form, not just its sensitive fields.** Saving a login or checkout page as unfinished would still reveal something private and rarely help. Sign-ups are the exception: they are worth finishing, so only their password fields are left out. If a form could be either a login or a sign-up, it is treated as a login.
+
+**Keep a short safe list from the query string.** Stripping everything breaks pages such as `/apply?jobId=42`, and removing only known-bad names would let new ones through. So a value is kept only if both its name and its shape look safe. An ID made only of letters is dropped because it could be a name.
+
+**The cleaned link identifies an entry.** A random ID was rejected because it would need a separate check for duplicate pages. The cost is that two forms on one page share one entry.
+
+**One queue in the service worker does all the writing.** Letting the panel and pages write directly was rejected, because two quick writes could overwrite each other. The list itself always lives in storage, since Chrome can stop the worker at any time.
+
+**Chrome 140 or newer.** Older versions can't lock `storage.local` away from content scripts. Supporting them would have meant leaving the list readable there.
+
+**The service worker doesn't trust messages from pages.** Trusting our own content script was rejected, because it runs inside pages we don't control. The worker takes the tab and site from Chrome, uses its own clock, and never logs a refused message's contents.
+
+**Access to all sites from the start.** Asking per site was rejected because you would have to approve a site before starting its form, and the forgotten ones are those you didn't plan for. The content script needs no extra host permission, so the worker still can't read pages or tabs.
+
+**Count fields, and send only when the count changes.** Sending every key press was rejected as wasteful. A repeat goes out at most every 30 seconds while you type, to keep the time right.
+
+**Once sensitive, always sensitive.** "Show password" buttons turn a password into a plain text box. Checking each field afresh would then count it, so a sensitive field or form stays skipped until the page reloads.
+
+**Notice leaving in three ways.** The page says when it goes away, Chrome says when a tab closes, and a browser restart clears every tab. Relying on the page alone was rejected because a crash or a quick close can cut it off. None of these need the `tabs` permission.

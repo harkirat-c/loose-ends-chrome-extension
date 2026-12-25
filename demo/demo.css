@@ -1,0 +1,87 @@
+:root {
+  color-scheme: light dark;
+  font: 1rem/1.5 system-ui, sans-serif;
+  accent-color: light-dark(#1f7f86, #63c3c9);
+}
+
+body {
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+dl {
+  margin-bottom: 3rem;
+}
+
+dt {
+  font-weight: bold;
+}
+
+dd {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+main {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+  gap: 3rem 2.5rem;
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+form p {
+  margin: 0;
+}
+
+label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+label > :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  grid-area: 2 / 1 / auto / span 2;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem;
+  font: inherit;
+}
+
+label:has([type='checkbox'], [type='radio']) {
+  grid-template-columns: auto 1fr auto;
+}
+
+h2[data-kind] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+[data-kind]::after {
+  content: attr(data-kind);
+  color: light-dark(#5a3aa0, #c3a8ff);
+  font-size: 0.875rem;
+  font-weight: normal;
+}
+
+:is([data-kind='ordinary'], [data-kind='trackable'])::after {
+  color: light-dark(#15666c, #63c3c9);
+}
+
+button {
+  justify-self: start;
+  padding: 0.5rem 1rem;
+  font: inherit;
+}

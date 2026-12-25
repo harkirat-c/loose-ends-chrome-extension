@@ -1,0 +1,95 @@
+import {
+  attribute,
+  autofillTokens,
+  choiceTypes,
+  fieldKind,
+  isField,
+  toWords,
+  type Field,
+} from './fields'
+
+/** Only `trackable` forms may be saved. */
+export type FormKind = 'trackable' | 'login' | 'payment' | 'code' | 'search' | 'short'
+
+let minFields = 2
+// Logins and searches rarely ask you to type more than this besides the password or search term.
+let fewTyped = 2
+// Codes are at least this long when each digit has its own box.
+let minCodeBoxes = 4
+
+let payWords = /\b(pay|payment|checkout|purchase|buy now|place order|donate)\b/
+let loginWords = /\b(log|sign) ?(in|on)\b/
+let signUpWords = /\b(sign ?up|register|registration|create|join)\b/
+let searchWords = /^(search|filter|find(?! out))\b/
+
+export function formKind(form: HTMLFormElement): FormKind {
+  let controls = controlsOf(form)
+  let fields = controls.filter(isField)
+  let kinds = fields.map(fieldKind)
+  let ordinary = fields.filter((_, index) => kinds[index] === 'ordinary')
+  let typed = ordinary.filter((field) => !isChoice(field))
+  let passwords = kinds.filter((kind) => kind === 'password')
+  let buttons = submitTexts(controls)
+  let words = toWords([
+    ...buttons,
+    attribute(form, 'id'),
+    attribute(form, 'name'),
+    attribute(form, 'action').replace(/[?#].*/, ''),
+  ])
+
+  if (kinds.includes('payment') || payWords.test(words)) return 'payment'
+  if (kinds.includes('code') || typed.filter(isCodeBox).length >= minCodeBoxes) return 'code'
+  if (isLogin(fields.flatMap(autofillTokens), passwords.length, typed.length, words)) return 'login'
+  if (kinds.includes('search') && typed.length <= fewTyped) return 'search'
+  if (buttons.some((text) => searchWords.test(toWords([text])))) return 'search'
+  return countQuestions(ordinary) < minFields ? 'short' : 'trackable'
+}
+
+// A form that could be either a login or a sign-up counts as a login, so it is never saved.
+function isLogin(tokens: string[], passwords: number, typed: number, words: string): boolean {
+  if (tokens.includes('current-password')) return true
+
+  let saysLogin = loginWords.test(words)
+  let signsUp = tokens.includes('new-password') || passwords > 1 || signUpWords.test(words)
+  if (signsUp && !saysLogin) return false
+  if (passwords > 0 && saysLogin) return true
+  let asksForUser = passwords > 0 || saysLogin || tokens.includes('username')
+  return asksForUser && typed <= fewTyped
+}
+
+/** A group of radio buttons is one question. */
+function countQuestions(fields: Field[]): number {
+  return new Set(fields.map((field) => (field.type === 'radio' ? field.name : field))).size
+}
+
+function isChoice(field: Field): boolean {
+  return field instanceof HTMLSelectElement || choiceTypes.has(field.type)
+}
+
+function isCodeBox(field: Field): boolean {
+  return field instanceof HTMLInputElement && field.maxLength === 1
+}
+
+/** Sites that submit with JavaScript may have no submit button, so fall back to any button. */
+function submitTexts(controls: Element[]): string[] {
+  let buttons = controls.filter(isButton)
+  let submits = buttons.filter((button) => button.type === 'submit')
+  return (submits.length > 0 ? submits : buttons).map(buttonText)
+}
+
+function isButton(control: Element): control is HTMLButtonElement | HTMLInputElement {
+  return (
+    control instanceof HTMLButtonElement ||
+    (control instanceof HTMLInputElement && ['submit', 'button'].includes(control.type))
+  )
+}
+
+function buttonText(button: HTMLButtonElement | HTMLInputElement): string {
+  let text = button instanceof HTMLInputElement ? button.value : button.textContent
+  return attribute(button, 'aria-label') || text.trim()
+}
+
+/** A field named "elements" hides `form.elements`, so read it from the prototype. */
+function controlsOf(form: HTMLFormElement): Element[] {
+  return Array.from(Reflect.get(HTMLFormElement.prototype, 'elements', form))
+}
