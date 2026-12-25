@@ -45,6 +45,9 @@ It never saves or logs what you type, and it makes no network requests. Chrome c
 | `storage` | Save the list on this device |
 | Runs on all `http` and `https` pages | Forms can be anywhere, so it has to be able to notice one on any site. Chrome words this as "Read and change all your data on all websites" |
 
+## Credits
+The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) under the SIL Open Font License. It is bundled in `public/fonts`, so nothing loads from the web.
+
 ## Known limits
 - The side panel doesn't show the saved forms yet, and submitting a form isn't noticed yet, so a finished form stays saved.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.

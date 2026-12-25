@@ -31,3 +31,7 @@
 **Once sensitive, always sensitive.** "Show password" buttons turn a password into a plain text box. Checking each field afresh would then count it, so a sensitive field or form stays skipped until the page reloads.
 
 **Notice leaving in three ways.** The page says when it goes away, Chrome says when a tab closes, and a browser restart clears every tab. Relying on the page alone was rejected because a crash or a quick close can cut it off. None of these need the `tabs` permission.
+
+**A bundled font and a cloth and thread look.** Loading a font from the web was rejected because it is a network request, and system fonts because they make the panel look like any other. The font covers Latin letters only (19 KB), so other scripts fall back to the system font.
+
+**Contrast is a test, not a promise.** The text colours are read from the stylesheet and checked against WCAG AA in light and dark mode, so changing a colour can't quietly make text hard to read.

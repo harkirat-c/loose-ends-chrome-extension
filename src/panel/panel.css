@@ -1,0 +1,36 @@
+@font-face {
+  font-family: 'Familjen Grotesk';
+  font-weight: 400 700;
+  src: url('/fonts/familjen-grotesk.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light dark;
+  --cloth: light-dark(#e8edf3, #1a2140);
+  --ink: light-dark(#1d2547, #e6eaf5);
+  --faded: light-dark(#4f5a80, #a9b3d6);
+
+  background: var(--cloth);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+  padding: 1.5rem 1.25rem 2rem;
+  /* Set here because Chrome gives the body of extension pages its own font and size. */
+  font: 1rem/1.45 'Familjen Grotesk', system-ui, sans-serif;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0.5rem 0 0;
+  color: var(--faded);
+}
