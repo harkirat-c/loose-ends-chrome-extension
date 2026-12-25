@@ -16,7 +16,7 @@ Needs Node 24 or newer and Chrome 140 or newer.
 `npm run demo` serves a page of test forms at `http://localhost:5173`. The words beside each form and field show how they are classified, and the links at the top show what would be saved.
 
 ## How it works
-A content script (`src/content`) runs on each page and listens for typing. When the number of filled fields changes, it tells the service worker, which checks the message and saves the form.
+A content script (`src/content`) runs on each page and listens for typing. When the number of filled fields changes, it tells the service worker, which checks the message and saves the form. A form counts as left when you go to another page, close the tab or restart Chrome.
 
 A service worker (`src/background`) makes the toolbar icon open the side panel (`src/panel`). It also locks the extension's storage, so scripts running in web pages can't read it.
 
@@ -46,8 +46,9 @@ It never saves or logs what you type, and it makes no network requests. Chrome c
 | Runs on all `http` and `https` pages | Forms can be anywhere, so it has to be able to notice one on any site. Chrome words this as "Read and change all your data on all websites" |
 
 ## Known limits
-- The side panel doesn't show the saved forms yet, and leaving or submitting a form isn't noticed yet.
+- The side panel doesn't show the saved forms yet, and submitting a form isn't noticed yet, so a finished form stays saved.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
+- If you leave a form and come back, only the fields you edit after coming back are counted.
 - Only forms built with a `<form>` element are tracked, and not those inside iframes.
 - Page titles are saved as they are, so a title that contains personal info would be too.
 - Sensitive fields with no type or autofill hint are recognised by English names and labels only. The same goes for form buttons.

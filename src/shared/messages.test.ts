@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { readEdit, type Sender } from './messages'
+import { readEdit, readLeave, type Sender } from './messages'
 
 let sender: Sender = { origin: 'https://example.com', tab: { id: 7 } }
 let message = { type: 'edit', url: 'https://example.com/apply', title: 'Apply', filled: 3 }
@@ -58,4 +58,13 @@ test.each<[string, Sender]>([
   ['the extension itself', { origin: 'chrome-extension://abc', tab: { id: 7 } }],
 ])('refuses a sender with %s', (_, from) => {
   expect(readEdit(message, from, 1000)).toBeUndefined()
+})
+
+test('a leave message gives the tab Chrome says it came from', () => {
+  expect(readLeave({ type: 'leave' }, sender)).toBe(7)
+  expect(readLeave({ type: 'leave', tab: 9 }, sender)).toBe(7)
+})
+
+test.each([undefined, null, 'leave', {}, message])('%j is not a leave message', (other) => {
+  expect(readLeave(other, sender)).toBeUndefined()
 })

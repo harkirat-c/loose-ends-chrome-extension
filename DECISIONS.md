@@ -29,3 +29,5 @@
 **Count fields, and send only when the count changes.** Sending every key press was rejected as wasteful. A repeat goes out at most every 30 seconds while you type, to keep the time right.
 
 **Once sensitive, always sensitive.** "Show password" buttons turn a password into a plain text box. Checking each field afresh would then count it, so a sensitive field or form stays skipped until the page reloads.
+
+**Notice leaving in three ways.** The page says when it goes away, Chrome says when a tab closes, and a browser restart clears every tab. Relying on the page alone was rejected because a crash or a quick close can cut it off. None of these need the `tabs` permission.

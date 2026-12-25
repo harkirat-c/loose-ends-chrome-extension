@@ -9,6 +9,9 @@ export type EditMessage = {
   filled: number
 }
 
+/** What a content script sends when its page goes away. */
+export type LeaveMessage = { type: 'leave' }
+
 /** The sender details that Chrome fills in, so a page can't fake them. */
 export type Sender = {
   origin?: string
@@ -21,8 +24,7 @@ let maxUrl = 2000
 
 /** Checks a message that crossed over from a web page, or returns undefined to refuse it. */
 export function readEdit(message: unknown, sender: Sender, at: number): Edit | undefined {
-  if (typeof message !== 'object' || message === null) return undefined
-  let { type, url, title, filled } = message as Partial<Record<keyof EditMessage, unknown>>
+  let { type, url, title, filled } = partsOf(message)
   if (type !== 'edit' || typeof url !== 'string' || typeof title !== 'string') return undefined
   if (typeof filled !== 'number' || !Number.isInteger(filled) || filled < 0) return undefined
 
@@ -31,6 +33,15 @@ export function readEdit(message: unknown, sender: Sender, at: number): Edit | u
   if (tab === undefined || !link || link.length > maxUrl) return undefined
   if (new URL(link).origin !== sender.origin) return undefined
   return { url: link, title: tidy(title), filled, tab, at }
+}
+
+/** Gives the tab whose page has gone, or undefined if this isn't a leave message. */
+export function readLeave(message: unknown, sender: Sender): number | undefined {
+  return partsOf(message).type === 'leave' ? sender.tab?.id : undefined
+}
+
+function partsOf(message: unknown): Partial<Record<keyof EditMessage, unknown>> {
+  return typeof message === 'object' && message !== null ? message : {}
 }
 
 function tidy(title: string): string {

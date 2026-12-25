@@ -1,14 +1,17 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 let sendMessage = vi.fn<(message: unknown) => Promise<void>>()
-let onInput: (event: Event) => void
+let listeners: Record<string, (event: Event) => void>
 
 beforeEach(async () => {
   vi.resetModules()
   sendMessage.mockReset().mockResolvedValue()
   vi.stubGlobal('chrome', { runtime: { sendMessage } })
   // jsdom can't make trusted events, so the listener is called directly.
-  vi.stubGlobal('addEventListener', (_: string, listener: typeof onInput) => (onInput = listener))
+  listeners = {}
+  vi.stubGlobal('addEventListener', (name: string, listener: (event: Event) => void) => {
+    listeners[name] = listener
+  })
   await import('./index')
 
   document.title = 'Apply'
@@ -21,7 +24,11 @@ function type(name: string, value: string, isTrusted = true) {
   let field = document.querySelector<HTMLInputElement>(`[name="${name}"]`)
   if (!field) throw new Error(`No field called ${name}`)
   field.value = value
-  onInput({ isTrusted, composedPath: () => [field] } as unknown as Event)
+  listeners['input']?.({ isTrusted, composedPath: () => [field] } as unknown as Event)
+}
+
+function leave() {
+  listeners['pagehide']?.(new Event('pagehide'))
 }
 
 test('sends the page and the count, never what was typed', () => {
@@ -43,6 +50,24 @@ test('does not send a message for every key press', () => {
 test('ignores typing faked by a script', () => {
   type('a', 'x', false)
   expect(sendMessage).not.toHaveBeenCalled()
+})
+
+test('says when you leave a page with a started form', () => {
+  type('a', 'x')
+  leave()
+  expect(sendMessage).toHaveBeenLastCalledWith({ type: 'leave' })
+})
+
+test('says nothing when you leave a page where you typed nothing', () => {
+  leave()
+  expect(sendMessage).not.toHaveBeenCalled()
+})
+
+test('typing after coming back with the Back button is sent again', () => {
+  type('a', 'x')
+  leave()
+  type('a', 'xy')
+  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'edit', filled: 1 }))
 })
 
 test('reports a failure without what was typed', async () => {

@@ -1,4 +1,4 @@
-import type { EditMessage } from '../shared/messages'
+import type { EditMessage, LeaveMessage } from '../shared/messages'
 import { isField } from './fields'
 import { createTracker, shouldSend, type Progress } from './tracker'
 
@@ -7,6 +7,7 @@ let last: Progress | undefined
 
 // Listening on the window first means a page can't stop the event before it gets here.
 addEventListener('input', onInput, { capture: true, passive: true })
+addEventListener('pagehide', onLeave)
 
 function onInput(event: Event) {
   // Shadow DOM hides the real field from `event.target`.
@@ -19,8 +20,18 @@ function onInput(event: Event) {
   let next = { url: location.href, filled, at: Date.now() }
   if (!shouldSend(last, next)) return
   last = next
-  let message: EditMessage = { type: 'edit', url: next.url, title: document.title, filled }
+  send({ type: 'edit', url: next.url, title: document.title, filled })
+}
+
+function onLeave() {
+  if (!last) return
+  // The Back button can bring this page back, and then the next edit has to be sent again.
+  last = undefined
+  send({ type: 'leave' })
+}
+
+function send(message: EditMessage | LeaveMessage) {
   chrome.runtime.sendMessage(message).catch((error: unknown) => {
-    console.error('Loose Ends could not save this form', error)
+    console.error('Loose Ends could not update the list', error)
   })
 }
