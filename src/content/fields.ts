@@ -4,7 +4,7 @@ export type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 export type FieldKind = 'ordinary' | 'password' | 'payment' | 'code' | 'search' | 'ignored'
 
 let buttonTypes = new Set(['hidden', 'submit', 'button', 'reset', 'image'])
-let choiceTypes = new Set(['checkbox', 'radio', 'range', 'color', 'file'])
+export let choiceTypes = new Set(['checkbox', 'radio', 'range', 'color', 'file'])
 
 let searchNames = new Set(['q', 'query', 'search', 'keyword', 'keywords'])
 
@@ -44,11 +44,15 @@ export function fieldKind(field: Field): FieldKind {
 }
 
 function autofillKind(field: Field): FieldKind | undefined {
-  let tokens = (field.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/)
+  let tokens = autofillTokens(field)
   if (tokens.some((token) => token.startsWith('cc-'))) return 'payment'
   if (tokens.includes('one-time-code')) return 'code'
   if (tokens.includes('current-password') || tokens.includes('new-password')) return 'password'
   return undefined
+}
+
+export function autofillTokens(field: Field): string[] {
+  return attribute(field, 'autocomplete').toLowerCase().split(/\s+/)
 }
 
 function hintedKind(field: Field): FieldKind | undefined {
@@ -80,12 +84,12 @@ function labelText(field: Field): string {
   ].join(' ')
 }
 
-function attribute(field: Field, name: string): string {
-  return field.getAttribute(name)?.trim() ?? ''
+export function attribute(element: Element, name: string): string {
+  return element.getAttribute(name)?.trim() ?? ''
 }
 
 /** Turns names such as `cardNumber` and `card_number` into `card number`. */
-function toWords(parts: string[]): string {
+export function toWords(parts: string[]): string {
   return parts
     .join(' | ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')

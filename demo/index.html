@@ -10,8 +10,9 @@
   <body>
     <h1>Test forms</h1>
     <p>
-      The word beside each field is how Loose Ends classifies it. Only <strong>ordinary</strong>
-      fields can be counted. Use made-up details.
+      The words beside each form and field are how Loose Ends classifies them. Only
+      <strong>ordinary</strong> fields in <strong>trackable</strong> forms can be counted. Use
+      made-up details.
     </p>
     <main>
       <form method="post">
@@ -80,6 +81,29 @@
         <h2>Search</h2>
         <label>Find a home <input name="q" /></label>
         <button>Search</button>
+      </form>
+
+      <form method="post">
+        <h2>Code with a box per digit</h2>
+        <label>Digit 1 <input name="d1" maxlength="1" /></label>
+        <label>Digit 2 <input name="d2" maxlength="1" /></label>
+        <label>Digit 3 <input name="d3" maxlength="1" /></label>
+        <label>Digit 4 <input name="d4" maxlength="1" /></label>
+        <button>Continue</button>
+      </form>
+
+      <form method="post">
+        <h2>Flight search</h2>
+        <label>From <input name="from" /></label>
+        <label>To <input name="to" /></label>
+        <label>Leaving <input name="leaving" type="date" /></label>
+        <button>Search flights</button>
+      </form>
+
+      <form method="post">
+        <h2>Comment</h2>
+        <label>Your comment <textarea name="comment" rows="3"></textarea></label>
+        <button>Post comment</button>
       </form>
     </main>
   </body>

@@ -50,13 +50,20 @@ label:has([type='checkbox'], [type='radio']) {
   grid-template-columns: auto 1fr auto;
 }
 
-label[data-kind]::after {
+h2[data-kind] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+[data-kind]::after {
   content: attr(data-kind);
   color: light-dark(#5a3aa0, #c3a8ff);
   font-size: 0.875rem;
+  font-weight: normal;
 }
 
-label[data-kind='ordinary']::after {
+:is([data-kind='ordinary'], [data-kind='trackable'])::after {
   color: light-dark(#15666c, #63c3c9);
 }
 

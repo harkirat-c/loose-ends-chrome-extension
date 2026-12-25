@@ -11,3 +11,5 @@
 **Permissions arrive with the code that uses them.** Asking for storage and site access during setup was rejected, so each request can be checked against working code. A test fails if the manifest asks for more.
 
 **Read names and labels, not just field types.** Many sites use plain text boxes for card numbers and codes, so relying on `type` and `autocomplete` was rejected. When a name is ambiguous, the field is treated as sensitive, because missing a form is better than tracking a sensitive one.
+
+**Skip the whole form, not just its sensitive fields.** Saving a login or checkout page as unfinished would still reveal something private and rarely help. Sign-ups are the exception: they are worth finishing, so only their password fields are left out. If a form could be either a login or a sign-up, it is treated as a login.
