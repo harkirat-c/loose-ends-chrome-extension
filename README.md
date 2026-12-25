@@ -24,7 +24,9 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 `src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
 
-Only the demo page uses these so far.
+`src/shared/entries.ts` holds the rules for the list. A form is added once two fields are filled, and the same page is listed once even if it is open in several tabs. Clearing the form removes it.
+
+These parts are tested but not connected to the extension yet.
 
 ## Privacy
 The extension reads no pages, saves nothing and makes no network requests. Chrome cannot enable it in incognito.
@@ -40,3 +42,4 @@ The extension reads no pages, saves nothing and makes no network requests. Chrom
 - Address forms with a button such as "Continue to payment" are skipped as payments.
 - A page that needs a query the cleaner doesn't recognise will reopen without it, which may be the wrong place.
 - The path is kept whole, so personal info a site puts there, such as `/users/jane`, would be saved.
+- Two forms on the same page share one entry.
