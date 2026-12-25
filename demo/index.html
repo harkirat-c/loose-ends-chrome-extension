@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Loose Ends test forms</title>
+    <link rel="stylesheet" href="demo.css" />
+    <script type="module" src="main.ts"></script>
+  </head>
+  <body>
+    <h1>Test forms</h1>
+    <p>
+      The word beside each field is how Loose Ends classifies it. Only <strong>ordinary</strong>
+      fields can be counted. Use made-up details.
+    </p>
+    <main>
+      <form method="post">
+        <h2>Rental application</h2>
+        <label>Full name <input name="name" autocomplete="name" /></label>
+        <label>Email <input name="email" type="email" autocomplete="email" /></label>
+        <label>Move-in date <input name="moveIn" type="date" /></label>
+        <label>
+          Home type
+          <select name="homeType">
+            <option value="">Choose one</option>
+            <option>Flat</option>
+            <option>House</option>
+          </select>
+        </label>
+        <label><input name="pets" type="radio" value="yes" /> I have pets</label>
+        <label><input name="pets" type="radio" value="no" /> No pets</label>
+        <label>About you <textarea name="about" rows="3"></textarea></label>
+        <label><input name="terms" type="checkbox" /> I agree to a reference check</label>
+        <label>Reference number <input name="reference" value="R-100" readonly /></label>
+        <button>Send application</button>
+      </form>
+
+      <form method="post">
+        <h2>Sign up</h2>
+        <label>First name <input name="firstName" autocomplete="given-name" /></label>
+        <label>Last name <input name="lastName" autocomplete="family-name" /></label>
+        <label>Email <input name="email" type="email" autocomplete="email" /></label>
+        <label>
+          Choose a password
+          <input name="password" type="password" autocomplete="new-password" />
+        </label>
+        <button>Create account</button>
+      </form>
+
+      <form method="post">
+        <h2>Log in</h2>
+        <label>Email <input name="email" type="email" autocomplete="username" /></label>
+        <label>
+          Password <input name="password" type="password" autocomplete="current-password" />
+        </label>
+        <label><input name="remember" type="checkbox" /> Remember me</label>
+        <button>Log in</button>
+      </form>
+
+      <form method="post">
+        <h2>Payment</h2>
+        <label>Name on card <input name="cardName" autocomplete="cc-name" /></label>
+        <label>Card number <input name="cardNumber" inputmode="numeric" /></label>
+        <label>Expiry <input name="expiry" autocomplete="cc-exp" /></label>
+        <label>CVC <input name="cvc" type="password" inputmode="numeric" /></label>
+        <label>Billing postcode <input name="postcode" autocomplete="postal-code" /></label>
+        <button>Pay</button>
+      </form>
+
+      <form method="post">
+        <h2>Verification code</h2>
+        <label>
+          Enter the code we sent you
+          <input name="token" inputmode="numeric" autocomplete="one-time-code" />
+        </label>
+        <button>Verify</button>
+      </form>
+
+      <form method="post" role="search">
+        <h2>Search</h2>
+        <label>Find a home <input name="q" /></label>
+        <button>Search</button>
+      </form>
+    </main>
+  </body>
+</html>

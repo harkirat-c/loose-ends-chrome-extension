@@ -9,3 +9,5 @@
 **Lint rules back up the privacy rules.** ESLint rejects inserting HTML, common network calls and `console.log`. Review alone was rejected because it is easy to miss one. Lint can't catch every route, so review still matters.
 
 **Permissions arrive with the code that uses them.** Asking for storage and site access during setup was rejected, so each request can be checked against working code. A test fails if the manifest asks for more.
+
+**Read names and labels, not just field types.** Many sites use plain text boxes for card numbers and codes, so relying on `type` and `autocomplete` was rejected. When a name is ambiguous, the field is treated as sensitive, because missing a form is better than tracking a sensitive one.

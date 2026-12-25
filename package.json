@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite build --watch",
     "build": "vite build",
+    "demo": "vite demo",
     "typecheck": "tsc",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
