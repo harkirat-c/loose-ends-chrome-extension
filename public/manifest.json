@@ -6,6 +6,13 @@
   "minimum_chrome_version": "140",
   "incognito": "not_allowed",
   "permissions": ["sidePanel", "storage"],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
   "action": { "default_title": "Open Loose Ends" },
   "side_panel": { "default_path": "panel/index.html" },
   "background": { "service_worker": "background.js", "type": "module" }

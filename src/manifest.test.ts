@@ -4,7 +4,10 @@ import manifest from '../public/manifest.json'
 
 test('asks for no more access than the README justifies', () => {
   expect(manifest.permissions).toEqual(['sidePanel', 'storage'])
-  for (let key of ['host_permissions', 'optional_permissions', 'content_scripts']) {
+  expect(manifest.content_scripts.map(({ matches }) => matches)).toEqual([
+    ['http://*/*', 'https://*/*'],
+  ])
+  for (let key of ['host_permissions', 'optional_permissions', 'optional_host_permissions']) {
     expect(manifest).not.toHaveProperty(key)
   }
 })

@@ -23,3 +23,9 @@
 **Chrome 140 or newer.** Older versions can't lock `storage.local` away from content scripts. Supporting them would have meant leaving the list readable there.
 
 **The service worker doesn't trust messages from pages.** Trusting our own content script was rejected, because it runs inside pages we don't control. The worker takes the tab and site from Chrome, uses its own clock, and never logs a refused message's contents.
+
+**Access to all sites from the start.** Asking per site was rejected because you would have to approve a site before starting its form, and the forgotten ones are those you didn't plan for. The content script needs no extra host permission, so the worker still can't read pages or tabs.
+
+**Count fields, and send only when the count changes.** Sending every key press was rejected as wasteful. A repeat goes out at most every 30 seconds while you type, to keep the time right.
+
+**Once sensitive, always sensitive.** "Show password" buttons turn a password into a plain text box. Checking each field afresh would then count it, so a sensitive field or form stays skipped until the page reloads.
