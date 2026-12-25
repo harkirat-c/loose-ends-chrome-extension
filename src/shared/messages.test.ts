@@ -1,0 +1,61 @@
+import { expect, test } from 'vitest'
+import { readEdit, type Sender } from './messages'
+
+let sender: Sender = { origin: 'https://example.com', tab: { id: 7 } }
+let message = { type: 'edit', url: 'https://example.com/apply', title: 'Apply', filled: 3 }
+
+test('a message from a page becomes an edit', () => {
+  expect(readEdit(message, sender, 1000)).toEqual({
+    url: 'https://example.com/apply',
+    title: 'Apply',
+    filled: 3,
+    tab: 7,
+    at: 1000,
+  })
+})
+
+test('the link is cleaned here too', () => {
+  let url = 'https://example.com/apply?jobId=42&email=jane@example.com#token=abc'
+  expect(readEdit({ ...message, url }, sender, 1000)?.url).toBe('https://example.com/apply?jobId=42')
+})
+
+test('anything extra in the message is left behind', () => {
+  let edit = readEdit({ ...message, typed: 'secret', at: 5, tab: 9 }, sender, 1000)
+  expect(Object.keys(edit ?? {}).sort()).toEqual(['at', 'filled', 'tab', 'title', 'url'])
+  expect(edit).toMatchObject({ tab: 7, at: 1000 })
+})
+
+test('titles are tidied and kept short', () => {
+  let title = `  Apply\n\t now ${'x'.repeat(500)}`
+  let read = readEdit({ ...message, title }, sender, 1000)?.title
+  expect(read).toMatch(/^Apply now x+$/)
+  expect(read).toHaveLength(200)
+})
+
+test.each([
+  ['nothing', undefined],
+  ['null', null],
+  ['text', 'edit'],
+  ['another type', { ...message, type: 'other' }],
+  ['no link', { ...message, url: undefined }],
+  ['a link that is not a web page', { ...message, url: 'javascript:alert(1)' }],
+  ['a link to another site', { ...message, url: 'https://bank.example/' }],
+  ['a link to the same host over http', { ...message, url: 'http://example.com/apply' }],
+  ['a huge link', { ...message, url: `https://example.com/${'x'.repeat(5000)}` }],
+  ['no title', { ...message, title: undefined }],
+  ['a count that is text', { ...message, filled: '3' }],
+  ['a negative count', { ...message, filled: -1 }],
+  ['a fractional count', { ...message, filled: 2.5 }],
+])('refuses %s', (_, bad) => {
+  expect(readEdit(bad, sender, 1000)).toBeUndefined()
+})
+
+test.each<[string, Sender]>([
+  ['no tab', { origin: 'https://example.com' }],
+  ['a tab with no ID', { origin: 'https://example.com', tab: {} }],
+  ['no origin', { tab: { id: 7 } }],
+  ['a sandboxed frame', { origin: 'null', tab: { id: 7 } }],
+  ['the extension itself', { origin: 'chrome-extension://abc', tab: { id: 7 } }],
+])('refuses a sender with %s', (_, from) => {
+  expect(readEdit(message, from, 1000)).toBeUndefined()
+})

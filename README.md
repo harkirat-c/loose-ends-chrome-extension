@@ -28,7 +28,9 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 `src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is reported rather than replaced.
 
-These parts are tested but not connected to the extension yet.
+`src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept.
+
+The service worker is ready to receive and save edits, but no page sends them yet.
 
 ## Privacy
 The extension reads no pages, saves nothing and makes no network requests. Chrome cannot enable it in incognito.

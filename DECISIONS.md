@@ -21,3 +21,5 @@
 **One queue in the service worker does all the writing.** Letting the panel and pages write directly was rejected, because two quick writes could overwrite each other. The list itself always lives in storage, since Chrome can stop the worker at any time.
 
 **Chrome 140 or newer.** Older versions can't lock `storage.local` away from content scripts. Supporting them would have meant leaving the list readable there.
+
+**The service worker doesn't trust messages from pages.** Trusting our own content script was rejected, because it runs inside pages we don't control. The worker takes the tab and site from Chrome, uses its own clock, and never logs a refused message's contents.
