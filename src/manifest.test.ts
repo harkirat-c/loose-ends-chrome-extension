@@ -3,7 +3,7 @@ import pkg from '../package.json'
 import manifest from '../public/manifest.json'
 
 test('asks for no more access than the README justifies', () => {
-  expect(manifest.permissions).toEqual(['sidePanel'])
+  expect(manifest.permissions).toEqual(['sidePanel', 'storage'])
   for (let key of ['host_permissions', 'optional_permissions', 'content_scripts']) {
     expect(manifest).not.toHaveProperty(key)
   }

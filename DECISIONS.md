@@ -17,3 +17,7 @@
 **Keep a short safe list from the query string.** Stripping everything breaks pages such as `/apply?jobId=42`, and removing only known-bad names would let new ones through. So a value is kept only if both its name and its shape look safe. An ID made only of letters is dropped because it could be a name.
 
 **The cleaned link identifies an entry.** A random ID was rejected because it would need a separate check for duplicate pages. The cost is that two forms on one page share one entry.
+
+**One queue in the service worker does all the writing.** Letting the panel and pages write directly was rejected, because two quick writes could overwrite each other. The list itself always lives in storage, since Chrome can stop the worker at any time.
+
+**Chrome 140 or newer.** Older versions can't lock `storage.local` away from content scripts. Supporting them would have meant leaving the list readable there.

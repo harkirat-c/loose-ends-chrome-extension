@@ -1,0 +1,87 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+import type { Entry } from '../shared/entries'
+
+let saved: Record<string, unknown>
+let get = vi.fn<(key: string) => Promise<Record<string, unknown>>>()
+let set = vi.fn<(items: Record<string, unknown>) => Promise<void>>()
+let setAccessLevel = vi.fn<typeof chrome.storage.local.setAccessLevel>()
+let store: typeof import('./store')
+
+function entry(url: string): Entry {
+  return { url, title: 'Apply', filled: 2, startedAt: 1, editedAt: 1, tabs: [1] }
+}
+
+let a = entry('https://a.example/')
+let b = entry('https://b.example/')
+
+beforeEach(async () => {
+  saved = {}
+  // Real storage copies what it is given and answers later.
+  get.mockReset().mockImplementation(async (key) => {
+    await Promise.resolve()
+    return key in saved ? structuredClone({ [key]: saved[key] }) : {}
+  })
+  set.mockReset().mockImplementation(async (items) => {
+    await Promise.resolve()
+    Object.assign(saved, structuredClone(items))
+  })
+  vi.stubGlobal('chrome', { storage: { local: { get, set, setAccessLevel } } })
+  vi.resetModules()
+  store = await import('./store')
+})
+
+test('starts with an empty list', async () => {
+  expect(await store.readEntries()).toEqual([])
+})
+
+test('saves a change', async () => {
+  await store.updateEntries((entries) => [...entries, a])
+  expect(await store.readEntries()).toEqual([a])
+})
+
+test('two quick changes are both kept', async () => {
+  await Promise.all([
+    store.updateEntries((entries) => [...entries, a]),
+    store.updateEntries((entries) => [...entries, b]),
+  ])
+  expect(await store.readEntries()).toEqual([a, b])
+})
+
+test('the list survives Chrome stopping the service worker', async () => {
+  await store.updateEntries(() => [a])
+  vi.resetModules()
+  let restarted = await import('./store')
+  await restarted.updateEntries((entries) => [...entries, b])
+  expect(await restarted.readEntries()).toEqual([a, b])
+})
+
+test('a change that does nothing is not saved', async () => {
+  await store.updateEntries((entries) => entries)
+  expect(set).not.toHaveBeenCalled()
+})
+
+test('a failed save is reported and does not block the next one', async () => {
+  set.mockRejectedValueOnce(new Error('storage is full'))
+  let failed = store.updateEntries(() => [a])
+  let next = store.updateEntries((entries) => [...entries, b])
+  await expect(failed).rejects.toThrow('storage is full')
+  await next
+  expect(await store.readEntries()).toEqual([b])
+})
+
+test.each([
+  ['not a list', 'oops'],
+  ['a list of something else', [{ url: 1 }]],
+  ['an entry with bad tabs', [{ ...a, tabs: ['1'] }]],
+  ['an entry with a missing part', [{ ...a, title: undefined }]],
+])('unreadable data is reported and never overwritten: %s', async (_, entries) => {
+  saved = { entries }
+  await expect(store.readEntries()).rejects.toThrow('could not be read')
+  await expect(store.updateEntries(() => [a])).rejects.toThrow('could not be read')
+  expect(saved).toEqual({ entries })
+})
+
+test('web pages are locked out of the saved list', async () => {
+  await store.lockStorage()
+  expect(setAccessLevel).toHaveBeenCalledWith({ accessLevel: 'TRUSTED_CONTEXTS' })
+})

@@ -51,3 +51,20 @@ export function leaveAllTabs(entries: Entries): Entries {
   if (entries.every((entry) => entry.tabs.length === 0)) return entries
   return entries.map((entry) => ({ ...entry, tabs: [] }))
 }
+
+/** Checks data read from storage, which an older version may have written. */
+export function isEntries(value: unknown): value is Entries {
+  return Array.isArray(value) && value.every(isEntry)
+}
+
+function isEntry(value: unknown): value is Entry {
+  if (typeof value !== 'object' || value === null) return false
+  let entry = value as Partial<Record<keyof Entry, unknown>>
+  return (
+    typeof entry.url === 'string' &&
+    typeof entry.title === 'string' &&
+    [entry.filled, entry.startedAt, entry.editedAt].every(Number.isFinite) &&
+    Array.isArray(entry.tabs) &&
+    entry.tabs.every(Number.isInteger)
+  )
+}
