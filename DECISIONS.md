@@ -35,3 +35,5 @@
 **A bundled font and a cloth and thread look.** Loading a font from the web was rejected because it is a network request, and system fonts because they make the panel look like any other. The font covers Latin letters only (19 KB), so other scripts fall back to the system font.
 
 **Contrast is a test, not a promise.** The text colours are read from the stylesheet and checked against WCAG AA in light and dark mode, so changing a colour can't quietly make text hard to read.
+
+**Say "1 day ago", not "yesterday".** The panel counts time passed, so 25 hours can span two calendar days and "yesterday" could be wrong.

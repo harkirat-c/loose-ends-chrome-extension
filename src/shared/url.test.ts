@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { cleanUrl } from './url'
+import { cleanUrl, siteOf } from './url'
 
 let page = 'https://example.com/apply'
 let uuid = '3f2b8c1e-9d4a-4e7b-8a6f-1c2d3e4f5a6b'
@@ -83,3 +83,13 @@ test.each(['', 'not a link', 'javascript:alert(1)', 'file:///Users/jane/form.htm
     expect(cleanUrl(href)).toBeUndefined()
   },
 )
+
+test.each([
+  ['https://www.example.com/apply', 'example.com'],
+  ['https://jobs.example.com/', 'jobs.example.com'],
+  ['http://localhost:5173/', 'localhost'],
+  // Lookalike letters stay in their encoded form, so they can't pass for another site.
+  ['https://exаmple.com/', 'xn--exmple-4nf.com'],
+])('the site of %s is %s', (url, site) => {
+  expect(siteOf(url)).toBe(site)
+})

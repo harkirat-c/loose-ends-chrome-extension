@@ -73,6 +73,8 @@ test.each([
   ['not a list', 'oops'],
   ['a list of something else', [{ url: 1 }]],
   ['an entry with bad tabs', [{ ...a, tabs: ['1'] }]],
+  ['a link that is damaged', [{ ...a, url: 'https//a' }]],
+  ['a link that is not a web page', [{ ...a, url: 'javascript:alert(1)' }]],
   ['an entry with a missing part', [{ ...a, title: undefined }]],
 ])('unreadable data is reported and never overwritten: %s', async (_, entries) => {
   saved = { entries }
