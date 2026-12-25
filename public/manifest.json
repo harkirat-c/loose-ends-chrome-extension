@@ -3,7 +3,7 @@
   "name": "Loose Ends",
   "version": "0.1.0",
   "description": "Tracks forms you started but never finished.",
-  "minimum_chrome_version": "114",
+  "minimum_chrome_version": "126",
   "incognito": "not_allowed",
   "permissions": ["sidePanel"],
   "action": { "default_title": "Open Loose Ends" },

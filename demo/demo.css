@@ -10,6 +10,19 @@ body {
   padding: 2rem 1rem;
 }
 
+dl {
+  margin-bottom: 3rem;
+}
+
+dt {
+  font-weight: bold;
+}
+
+dd {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
 main {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));

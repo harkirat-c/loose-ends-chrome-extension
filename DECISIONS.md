@@ -13,3 +13,5 @@
 **Read names and labels, not just field types.** Many sites use plain text boxes for card numbers and codes, so relying on `type` and `autocomplete` was rejected. When a name is ambiguous, the field is treated as sensitive, because missing a form is better than tracking a sensitive one.
 
 **Skip the whole form, not just its sensitive fields.** Saving a login or checkout page as unfinished would still reveal something private and rarely help. Sign-ups are the exception: they are worth finishing, so only their password fields are left out. If a form could be either a login or a sign-up, it is treated as a login.
+
+**Keep a short safe list from the query string.** Stripping everything breaks pages such as `/apply?jobId=42`, and removing only known-bad names would let new ones through. So a value is kept only if both its name and its shape look safe. An ID made only of letters is dropped because it could be a name.
