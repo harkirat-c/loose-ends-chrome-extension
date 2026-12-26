@@ -2,7 +2,7 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: in progress.** It notices forms you start and saves them, but the side panel is still a placeholder and doesn't list them yet.
+**Status: in progress.** It notices forms you start and lists them in the side panel. You can't act on the list or mark a form done yet.
 
 ## Setup
 Needs Node 24 or newer and Chrome 140 or newer.
@@ -30,7 +30,7 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 `src/shared/entries.ts` holds the rules for the list. A form is added once two fields are filled, and the same page is listed once even if it is open in several tabs. Clearing the form removes it.
 
-`src/panel/view.ts` decides what the panel will list. A form you left is listed at once, and one still open in a tab after ten minutes without edits. The one you edited last comes first.
+`src/panel/view.ts` decides what the panel lists. A form you left is listed at once, and one still open in a tab after ten minutes without edits. The one you edited last comes first. `src/panel/render.ts` puts the list on screen, using page titles only as plain text.
 
 `src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is reported rather than replaced.
 
@@ -51,7 +51,8 @@ It never saves or logs what you type, and it makes no network requests. Chrome c
 The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) under the SIL Open Font License. It is bundled in `public/fonts`, so nothing loads from the web.
 
 ## Known limits
-- The side panel doesn't show the saved forms yet, and submitting a form isn't noticed yet, so a finished form stays saved.
+- Submitting a form isn't noticed yet, so a finished form stays listed.
+- The panel shows the list as it was when you opened it. Reopen it to refresh.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
 - If you leave a form and come back, only the fields you edit after coming back are counted.
 - Only forms built with a `<form>` element are tracked, and not those inside iframes.

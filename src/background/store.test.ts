@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Entry } from '../shared/entries'
+import { readEntries } from '../shared/storage'
 
 let saved: Record<string, unknown>
 let get = vi.fn<(key: string) => Promise<Record<string, unknown>>>()
@@ -31,12 +32,12 @@ beforeEach(async () => {
 })
 
 test('starts with an empty list', async () => {
-  expect(await store.readEntries()).toEqual([])
+  expect(await readEntries()).toEqual([])
 })
 
 test('saves a change', async () => {
   await store.updateEntries((entries) => [...entries, a])
-  expect(await store.readEntries()).toEqual([a])
+  expect(await readEntries()).toEqual([a])
 })
 
 test('two quick changes are both kept', async () => {
@@ -44,7 +45,7 @@ test('two quick changes are both kept', async () => {
     store.updateEntries((entries) => [...entries, a]),
     store.updateEntries((entries) => [...entries, b]),
   ])
-  expect(await store.readEntries()).toEqual([a, b])
+  expect(await readEntries()).toEqual([a, b])
 })
 
 test('the list survives Chrome stopping the service worker', async () => {
@@ -52,7 +53,7 @@ test('the list survives Chrome stopping the service worker', async () => {
   vi.resetModules()
   let restarted = await import('./store')
   await restarted.updateEntries((entries) => [...entries, b])
-  expect(await restarted.readEntries()).toEqual([a, b])
+  expect(await readEntries()).toEqual([a, b])
 })
 
 test('a change that does nothing is not saved', async () => {
@@ -66,7 +67,7 @@ test('a failed save is reported and does not block the next one', async () => {
   let next = store.updateEntries((entries) => [...entries, b])
   await expect(failed).rejects.toThrow('storage is full')
   await next
-  expect(await store.readEntries()).toEqual([b])
+  expect(await readEntries()).toEqual([b])
 })
 
 test.each([
@@ -78,7 +79,7 @@ test.each([
   ['an entry with a missing part', [{ ...a, title: undefined }]],
 ])('unreadable data is reported and never overwritten: %s', async (_, entries) => {
   saved = { entries }
-  await expect(store.readEntries()).rejects.toThrow('could not be read')
+  await expect(readEntries()).rejects.toThrow('could not be read')
   await expect(store.updateEntries(() => [a])).rejects.toThrow('could not be read')
   expect(saved).toEqual({ entries })
 })
