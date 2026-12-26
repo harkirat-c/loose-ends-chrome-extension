@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import html from './index.html?raw'
 
 let get = vi.fn<() => Promise<{ entries?: unknown }>>()
 
@@ -6,7 +7,24 @@ beforeEach(() => {
   vi.resetModules()
   get.mockReset()
   vi.stubGlobal('chrome', { storage: { local: { get } } })
-  document.body.replaceChildren(document.createElement('main'))
+  let page = new DOMParser().parseFromString(html, 'text/html')
+  document.body.replaceChildren(...page.body.childNodes)
+})
+
+test('says it is loading until the list is ready', async () => {
+  let answer: (saved: { entries?: unknown }) => void = () => undefined
+  get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  await import('./index')
+  let main = document.querySelector('main')
+  expect(main?.textContent).toContain('Loading your forms')
+  expect(main?.ariaBusy).toBe('true')
+
+  answer({})
+  await vi.waitFor(() => {
+    expect(main?.textContent).toContain('No forms left hanging')
+  })
+  expect(main?.textContent).not.toContain('Loading')
+  expect(main?.ariaBusy).toBe('false')
 })
 
 test('shows the saved forms, last edited first', async () => {

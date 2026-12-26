@@ -13,11 +13,11 @@ export type Item = {
 }
 
 // Until then, a form in an open tab is probably still being filled in.
-let idleAfter = 10 * 60_000
+export let idleMinutes = 10
 
 export function toItems(entries: Entries, now: number): Item[] {
   return entries
-    .filter(({ tabs, editedAt }) => tabs.length === 0 || now - editedAt >= idleAfter)
+    .filter(({ tabs, editedAt }) => tabs.length === 0 || now - editedAt >= idleMinutes * 60_000)
     .toSorted((a, b) => b.editedAt - a.editedAt)
     .map((entry) => toItem(entry, now))
 }

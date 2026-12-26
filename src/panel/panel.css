@@ -61,6 +61,7 @@ p {
   margin: 0.125rem 0 0;
   color: var(--faded);
   line-height: 1.35;
+  text-wrap: pretty;
 }
 
 .open {
@@ -76,6 +77,15 @@ p {
   fill: none;
   stroke-width: 3;
   stroke-linecap: round;
+}
+
+.seam {
+  width: calc(100% + 2 * var(--edge));
+  margin-top: 2rem;
+}
+
+.seam ~ p {
+  margin-top: 0.5rem;
 }
 
 .tail {
@@ -100,4 +110,15 @@ p {
 
 .plum {
   stroke: var(--plum);
+}
+
+/* Loading is nearly always instant, so the message waits to avoid a flash. */
+.loading {
+  animation: appear 0s 300ms backwards;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
 }

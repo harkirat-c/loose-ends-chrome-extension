@@ -14,6 +14,9 @@ let top = 8
 // More than this would run off a narrow panel. The exact number is given in words.
 let maxStitches = 12
 
+/** The same stitches as one dashed line, for a finished seam that runs all the way across. */
+export let seam = { y: top, dashes: `${stitch} ${step - stitch}` }
+
 let tailWidth = 64
 let tails = [
   'c12 0 18 1 24 6s2 13-5 11 0-14 12-12 14 9 26 8',

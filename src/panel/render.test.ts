@@ -54,3 +54,15 @@ test('draws a stitch for each field, hidden from screen readers', () => {
   expect(drawing?.querySelector('path')?.getAttribute('d')?.match(/M/g)).toHaveLength(5)
   expect(drawing?.getAttribute('aria-hidden')).toBe('true')
 })
+
+test('an empty list explains what will show up, under a finished seam', () => {
+  let main = show([])
+  expect(main.querySelector('p')?.textContent).toContain('leave unfinished')
+  expect(main.querySelector('ul')).toBeNull()
+  expect(main.querySelector('.seam')?.getAttribute('aria-hidden')).toBe('true')
+  expect(main.querySelector('.tail')).toBeNull()
+})
+
+test('the explanation goes away once there is something to list', () => {
+  expect(show([item()]).textContent).not.toContain('leave unfinished')
+})
