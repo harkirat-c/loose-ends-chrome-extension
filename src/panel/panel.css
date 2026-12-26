@@ -101,6 +101,29 @@ p {
   stroke-width: 2;
 }
 
+.done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.done .tail {
+  /* Thick enough to close the loops into a solid knot. */
+  stroke-width: 3.5;
+  d: var(--knot);
+}
+
+/* First the knot is pulled tight, then the form fades. */
+@media (prefers-reduced-motion: no-preference) {
+  .done {
+    transition: opacity 200ms 550ms;
+  }
+
+  .done .tail {
+    transition: 400ms cubic-bezier(0.5, 0, 0.2, 1);
+    transition-property: d, stroke-width;
+  }
+}
+
 .madder {
   stroke: var(--madder);
 }
@@ -146,6 +169,10 @@ li button {
   color: var(--ink);
   text-decoration: underline dashed 2px;
   text-underline-offset: 0.3em;
+}
+
+li button + button {
+  margin-left: 1.25rem;
 }
 
 li button:hover {

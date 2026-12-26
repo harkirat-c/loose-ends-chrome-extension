@@ -49,3 +49,5 @@
 **Know the panel by its origin.** Commands such as taking a form off the list must not work from a web page. Checking that a message comes from no tab was rejected, because the panel can also be opened in one. Chrome fills in the origin itself, so a page can't fake it.
 
 **The panel opens tabs itself.** Sending this through the service worker was rejected, because a new tab would open in whichever window was used last instead of the one the panel is in. It changes nothing in the list, so it doesn't need the save queue.
+
+**Animate the knot with CSS.** An animation library was rejected because every tail and the knot are drawn with the same number of curves, so CSS can turn one into the other. With reduced motion on, the form simply goes.

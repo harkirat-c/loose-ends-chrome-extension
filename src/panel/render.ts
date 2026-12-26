@@ -3,12 +3,17 @@ import { idleMinutes, type Item } from './view'
 
 export type Problem = { title: string; detail: string; fix: string }
 
-export type Actions = { jumpBack: (url: string) => void }
+export type Actions = {
+  jumpBack: (url: string) => void
+  done: (url: string, row: Element) => void
+}
 
 export let saveFailed =
   'The last change couldn’t be saved, so this list may be out of date. It will be tried again the next time you edit a form.'
 
 export let jumpFailed = 'That form couldn’t be opened. Try again, or open the site yourself.'
+
+export let removeFailed = 'That form couldn’t be taken off the list. Try again.'
 
 export let damaged: Problem = {
   title: 'Your list can’t be read',
@@ -62,7 +67,7 @@ function renderEmpty(): Element[] {
   ]
 }
 
-function renderItem(item: Item, { jumpBack }: Actions): HTMLElement {
+function renderItem(item: Item, { jumpBack, done }: Actions): HTMLElement {
   let { url, title, site, filled, detail, isOpen } = item
   let heading = text('h2', title)
   // Lets the title's own language set its reading direction.
@@ -78,9 +83,13 @@ function renderItem(item: Item, { jumpBack }: Actions): HTMLElement {
   let jump = renderButton('Jump back', () => {
     jumpBack(url)
   })
+  let finish = renderButton('Done', () => {
+    done(url, row)
+  })
   // Tells the buttons apart when they are read out without the rest of the row.
   jump.ariaLabel = `Jump back to ${title}`
-  row.append(jump)
+  finish.ariaLabel = `Done with ${title}`
+  row.append(jump, finish)
   return row
 }
 
@@ -94,10 +103,10 @@ function renderButton(label: string, act: () => void): HTMLElement {
 }
 
 function renderThread(filled: number, site: string): SVGElement {
-  let { color, stitches, tail, width } = toThread(filled, site)
+  let { color, stitches, tail, knot, width } = toThread(filled, site)
   // The number of fields is also given in words, so screen readers can skip the drawing.
   let drawing = svg('svg', { class: `thread ${color}`, width, 'aria-hidden': 'true' })
-  drawing.append(svg('path', { d: stitches }), svg('path', { class: 'tail', d: tail }))
+  drawing.append(svg('path', { d: stitches }), svg('path', { class: 'tail', d: tail, style: `--knot: path('${knot}')` }))
   return drawing
 }
 

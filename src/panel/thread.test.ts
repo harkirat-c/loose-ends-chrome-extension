@@ -35,3 +35,14 @@ test('colours are shared out fairly between sites', () => {
     expect(used.filter((other) => other === color).length).toBeGreaterThan(70)
   }
 })
+
+// CSS can only turn one path into another if both are drawn with the same steps.
+test('any loose end can be pulled into the knot', () => {
+  let steps = (path: string) => path.replace(/-?\d+/g, 'n').replace(/n(?=n)/g, 'n ')
+  let threads = Array.from({ length: 50 }, (_, n) => toThread(2 + n, `site${n}.example`))
+  expect(new Set(threads.map(({ tail }) => tail.replace(/^M\d+ /, ''))).size).toBe(3)
+  for (let { tail, knot } of threads) {
+    expect(steps(tail)).toBe(steps(knot))
+    expect(knot.split('c')[0]).toBe(tail.split('c')[0])
+  }
+})

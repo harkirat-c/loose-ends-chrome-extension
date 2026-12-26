@@ -6,6 +6,7 @@ let getSession = vi.fn<() => Promise<{ saveFailed?: boolean }>>()
 let sendMessage = vi.fn<(message: unknown) => Promise<boolean>>()
 let createTab = vi.fn<(options: { url: string }) => Promise<void>>()
 let storageChanged: () => void
+let motions: { finished: Promise<unknown> }[]
 
 beforeEach(() => {
   vi.resetModules()
@@ -14,6 +15,9 @@ beforeEach(() => {
   getSession.mockReset().mockResolvedValue({})
   sendMessage.mockReset().mockResolvedValue(true)
   createTab.mockReset().mockResolvedValue()
+  motions = []
+  // jsdom has no animations.
+  Object.assign(Element.prototype, { getAnimations: () => motions })
   vi.stubGlobal('chrome', {
     runtime: { sendMessage },
     tabs: { create: createTab },
@@ -237,4 +241,50 @@ test('says when a form can’t be opened, until one can', async () => {
   await vi.waitFor(() => {
     expect(document.querySelector('[role="alert"]')).toBeNull()
   })
+})
+
+function pressDone() {
+  let row = document.querySelector('li')
+  let button = row?.querySelectorAll('button')[1]
+  button?.focus()
+  button?.click()
+  return row
+}
+
+test('a form that is done leaves the list once its knot is tied', async () => {
+  let tied: (value?: unknown) => void = () => undefined
+  motions = [{ finished: new Promise((resolve) => (tied = resolve)) }]
+  get.mockResolvedValueOnce({ entries: [form] }).mockResolvedValue({ entries: [] })
+  await import('./index')
+  await waitForHeading('1 form left hanging')
+  let row = pressDone()
+  // Saved right away, so closing the panel early doesn't undo it.
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'remove', url: form.url })
+  storageChanged()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(row?.isConnected).toBe(true)
+  expect(row?.className).toBe('done')
+
+  tied()
+  await waitForHeading('No forms left hanging')
+  expect(row?.isConnected).toBe(false)
+  expect(document.activeElement).toBe(document.querySelector('h1'))
+})
+
+test.each([
+  ['the save fails', () => Promise.resolve(false)],
+  ['the service worker does not answer', () => Promise.reject(new Error('no answer'))],
+])('a form comes back, with the reason, if %s', async (_, answer) => {
+  let report = vi.spyOn(console, 'error').mockReturnValue()
+  get.mockResolvedValue({ entries: [form] })
+  sendMessage.mockImplementationOnce(answer)
+  await import('./index')
+  await waitForHeading('1 form left hanging')
+  let row = pressDone()
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be taken off')
+  })
+  expect(row?.isConnected).toBe(true)
+  expect(row?.classList).not.toContain('done')
+  expect(report).toHaveBeenCalledOnce()
 })

@@ -1,10 +1,11 @@
 export let colors = ['madder', 'ochre', 'moss', 'teal', 'plum'] as const
 
-/** Drawing instructions for one form: a stitch per filled field, then a loose end. */
+/** Drawing instructions for one form: a stitch per filled field, then a loose end or a knot. */
 export type Thread = {
   color: (typeof colors)[number]
   stitches: string
   tail: string
+  knot: string
   width: number
 }
 
@@ -18,20 +19,24 @@ let maxStitches = 12
 export let seam = { y: top, dashes: `${stitch} ${step - stitch}` }
 
 let tailWidth = 64
+// These all have the same four curves, so that CSS can turn any tail into the knot.
 let tails = [
   'c12 0 18 1 24 6s2 13-5 11 0-14 12-12 14 9 26 8',
-  'c9 0 13 12 22 12s9-14 18-13 6 13 18 13',
+  'c9 0 13 12 22 12s9-14 18-13 6 13 18 13 0 0 0 0',
   'c16 0 27 4 27 10s-13 6-12 0 14-5 22 1 12 7 21 3',
 ]
+let knot = 'c3 0 4-2 6-2s3 4 0 4-3-4 0-4 3 2 8 2'
 
 export function toThread(filled: number, site: string): Thread {
   let count = Math.min(filled, maxStitches)
   let start = count * step
+  let from = `M${start} ${top}`
   let seed = toSeed(site)
   return {
     color: pick(colors, seed),
     stitches: Array.from({ length: count }, (_, n) => `M${n * step} ${top}h${stitch}`).join(''),
-    tail: `M${start} ${top}${pick(tails, Math.floor(seed / colors.length))}`,
+    tail: from + pick(tails, Math.floor(seed / colors.length)),
+    knot: from + knot,
     width: start + tailWidth,
   }
 }

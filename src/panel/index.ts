@@ -1,9 +1,11 @@
 import type { Command } from '../shared/messages'
 import { DamagedListError, readEntries, readSaveFailed } from '../shared/storage'
 import { jumpBack } from './jump'
+import { tieKnot } from './motion'
 import {
   damaged,
   jumpFailed,
+  removeFailed,
   render,
   renderNotice,
   renderProblem,
@@ -17,7 +19,10 @@ import { toItems } from './view'
 let refreshEvery = 30_000
 
 let lastLoad = 0
-let didJumpFail = false
+// What went wrong with the last button pressed, if anything.
+let failure: string | undefined
+// The list isn't changed while a form is being tied off, so there is time to see it.
+let motion: Promise<unknown> = Promise.resolve()
 
 chrome.storage.onChanged.addListener(() => void load())
 setInterval(() => void load(), refreshEvery)
@@ -25,12 +30,13 @@ void load()
 
 async function load() {
   let thisLoad = ++lastLoad
+  await motion
   try {
     let [entries, didSaveFail] = await Promise.all([readEntries(), readSaveFailed()])
     // A newer load has started, and this one may hold an older list.
     if (thisLoad !== lastLoad) return
-    let notices = [...(didSaveFail ? [saveFailed] : []), ...(didJumpFail ? [jumpFailed] : [])]
-    let list = render(toItems(entries, Date.now()), { jumpBack: jump })
+    let notices = [...(didSaveFail ? [saveFailed] : []), ...(failure ? [failure] : [])]
+    let list = render(toItems(entries, Date.now()), { jumpBack: jump, done })
     show([...notices.map(renderNotice), ...list])
   } catch (error) {
     if (thisLoad !== lastLoad) return
@@ -50,15 +56,29 @@ function show(contents: Element[]) {
 }
 
 function jump(url: string) {
-  jumpBack(url)
+  attempt(jumpBack(url), jumpFailed)
+}
+
+function done(url: string, row: Element) {
+  motion = Promise.all([motion, tieKnot(row)])
+  attempt(send({ type: 'remove', url }), removeFailed)
+}
+
+function attempt(action: Promise<void>, problem: string) {
+  action
     .then(
-      () => (didJumpFail = false),
+      () => (failure = undefined),
       (error: unknown) => {
-        console.error('Could not open the form', error)
-        didJumpFail = true
+        console.error(problem, error)
+        failure = problem
       },
     )
     .finally(() => void load())
+}
+
+async function send(command: Command): Promise<void> {
+  let worked = await chrome.runtime.sendMessage<Command, boolean>(command)
+  if (!worked) throw new Error('The change was not saved')
 }
 
 function retry() {
@@ -66,10 +86,8 @@ function retry() {
 }
 
 function startAgain() {
-  let command: Command = { type: 'start-again' }
   // If this fails, loading again shows the problem and the button once more.
-  chrome.runtime
-    .sendMessage(command)
+  send({ type: 'start-again' })
     .catch((error: unknown) => {
       console.error('Could not start a new list', error)
     })

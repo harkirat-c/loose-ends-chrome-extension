@@ -12,18 +12,18 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, answer) => {
   }
   let change = toChange(message, sender)
   // The message itself is not logged, because it could hold something private.
-  if (change) save(change)
+  if (change) void save(change)
   else console.error('Ignored a message that did not look right')
   return false
 })
 
 // A closing page can't always send its last message, so the tab closing is checked too.
 chrome.tabs.onRemoved.addListener((tab) => {
-  save((entries) => leaveTab(entries, tab))
+  void save((entries) => leaveTab(entries, tab))
 })
 
 chrome.runtime.onStartup.addListener(() => {
-  save(leaveAllTabs)
+  void save(leaveAllTabs)
 })
 
 lockStorage().catch(report('Could not lock the saved list away from web pages'))
@@ -46,11 +46,12 @@ function toChange(message: unknown, sender: Sender) {
   return undefined
 }
 
-function save(change: (entries: Entries) => Entries) {
-  void settle(updateEntries(change))
+/** Saves a change nobody is waiting for. If that fails, the panel says so when it is next open. */
+async function save(change: (entries: Entries) => Entries) {
+  if (!(await settle(updateEntries(change)))) await rememberFailed(true)
 }
 
-/** Waits for a save, remembers whether it failed so the panel can say so, and returns if it worked. */
+/** Waits for a save and returns whether it worked. */
 async function settle(saving: Promise<boolean>): Promise<boolean> {
   try {
     // If nothing had to be written, an earlier failure still stands.
@@ -58,7 +59,6 @@ async function settle(saving: Promise<boolean>): Promise<boolean> {
     return true
   } catch (error) {
     report('Could not save the list')(error)
-    await rememberFailed(true)
     return false
   }
 }

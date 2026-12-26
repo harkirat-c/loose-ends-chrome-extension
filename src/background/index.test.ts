@@ -195,6 +195,8 @@ test('the panel is told when a form could not be taken off the list', async () =
     expect(answer).toHaveBeenCalledWith(false)
   })
   expect(saved.entries).toHaveLength(1)
+  // The panel shows this one itself, and nothing in the list is out of date.
+  expect(session).toEqual({})
 })
 
 test('a web page cannot take its own form off the list', async () => {

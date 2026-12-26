@@ -2,7 +2,7 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. You can't mark a form done or take it off the list yet.
+**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. You can mark a form done, but not undo that yet.
 
 ## Setup
 Needs Node 24 or newer and Chrome 140 or newer.
@@ -36,11 +36,13 @@ The panel updates while it is open, whenever saved data changes and every 30 sec
 
 **Jump back** (`src/panel/jump.ts`) switches to the tab a form is still open in, with what you typed still there. If you closed it, the page opens in a new tab, and you start again because what you type is never saved.
 
+**Done** takes a form off the list, and its loose thread is pulled into a knot first (`src/panel/motion.ts`). The change is saved straight away, so closing the panel early doesn't lose it. Typing in the form again lists it again.
+
 Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stitch per filled field up to 12, then a loose end. A site always gets the same thread colour.
 
 `src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is never overwritten.
 
-When something goes wrong, the panel says so. If the saved list is damaged, it offers to delete it and start a new one. If the list doesn't load, it offers to try again. If the last change couldn't be saved, it warns that the list may be out of date.
+When something goes wrong, the panel says so. If the saved list is damaged, it offers to delete it and start a new one. If the list doesn't load, it offers to try again. If the last change couldn't be saved, it warns that the list may be out of date. If a button doesn't work, it says which action failed.
 
 `src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept. Commands that change the list, such as taking a form off it, are accepted only from the extension's own pages.
 
@@ -59,7 +61,7 @@ It never saves or logs what you type, and it makes no network requests. Chrome c
 The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) under the SIL Open Font License. It is bundled in `public/fonts`, so nothing loads from the web.
 
 ## Known limits
-- Submitting a form isn't noticed yet, so a finished form stays listed.
+- Submitting a form isn't noticed yet, so a finished form stays listed until you mark it done.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
 - If you leave a form and come back, only the fields you edit after coming back are counted.
 - Only forms built with a `<form>` element are tracked, and not those inside iframes.

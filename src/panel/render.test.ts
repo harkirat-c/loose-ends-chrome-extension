@@ -15,10 +15,11 @@ function item(changes: Partial<Item> = {}): Item {
 }
 
 let jumpBack = vi.fn<(url: string) => void>()
+let done = vi.fn<(url: string, row: Element) => void>()
 
 function show(items: Item[]) {
   let main = document.createElement('main')
-  main.append(...render(items, { jumpBack }))
+  main.append(...render(items, { jumpBack, done }))
   return main
 }
 
@@ -71,9 +72,19 @@ test('the explanation goes away once there is something to list', () => {
 
 test('each form has its own button to jump back to it', () => {
   let main = show([item(), item({ url: 'https://club.example/', title: 'Join <b>us</b>' })])
-  let button = main.querySelectorAll('button')[1]
+  let button = main.querySelectorAll('li')[1]?.querySelector('button')
   expect(button?.textContent).toBe('Jump back')
   expect(button?.ariaLabel).toBe('Jump back to Join <b>us</b>')
   button?.click()
   expect(jumpBack).toHaveBeenCalledExactlyOnceWith('https://club.example/')
+})
+
+test('each form has its own button to say it is done', () => {
+  let main = show([item(), item({ url: 'https://club.example/', title: 'Join' })])
+  let row = main.querySelectorAll('li')[1]
+  let button = row?.querySelectorAll('button')[1]
+  expect(button?.textContent).toBe('Done')
+  expect(button?.ariaLabel).toBe('Done with Join')
+  button?.click()
+  expect(done).toHaveBeenCalledExactlyOnceWith('https://club.example/', row)
 })
