@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { readEdit, readLeave, type Sender } from './messages'
+import { isStartAgain, readEdit, readLeave, type Sender } from './messages'
 
 let sender: Sender = { origin: 'https://example.com', tab: { id: 7 } }
 let message = { type: 'edit', url: 'https://example.com/apply', title: 'Apply', filled: 3 }
@@ -67,4 +67,13 @@ test('a leave message gives the tab Chrome says it came from', () => {
 
 test.each([undefined, null, 'leave', {}, message])('%j is not a leave message', (other) => {
   expect(readLeave(other, sender)).toBeUndefined()
+})
+
+test.each<[string, unknown, Sender, boolean]>([
+  ['the panel', { type: 'start-again' }, { origin: 'chrome-extension://abc' }, true],
+  ['a web page', { type: 'start-again' }, sender, false],
+  ['another extension', { type: 'start-again' }, { origin: 'chrome-extension://xyz' }, false],
+  ['the panel, about something else', message, { origin: 'chrome-extension://abc' }, false],
+])('starting again when asked by %s', (_, asked, from, expected) => {
+  expect(isStartAgain(asked, from, 'abc')).toBe(expected)
 })

@@ -12,6 +12,9 @@ export type EditMessage = {
 /** What a content script sends when its page goes away. */
 export type LeaveMessage = { type: 'leave' }
 
+/** What the panel sends to replace a damaged list with a new one. */
+export type StartAgainMessage = { type: 'start-again' }
+
 /** The sender details that Chrome fills in, so a page can't fake them. */
 export type Sender = {
   origin?: string
@@ -38,6 +41,13 @@ export function readEdit(message: unknown, sender: Sender, at: number): Edit | u
 /** Gives the tab whose page has gone, or undefined if this isn't a leave message. */
 export function readLeave(message: unknown, sender: Sender): number | undefined {
   return partsOf(message).type === 'leave' ? sender.tab?.id : undefined
+}
+
+/** Only the extension's own pages may ask for this. Web pages have a different origin. */
+export function isStartAgain(message: unknown, sender: Sender, extensionId: string): boolean {
+  return (
+    partsOf(message).type === 'start-again' && sender.origin === `chrome-extension://${extensionId}`
+  )
 }
 
 function partsOf(message: unknown): Partial<Record<keyof EditMessage, unknown>> {

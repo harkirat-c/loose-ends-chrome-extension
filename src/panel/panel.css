@@ -36,6 +36,15 @@ h1 {
   text-wrap: balance;
 }
 
+h1 + p {
+  margin-top: 0.5rem;
+}
+
+/* Focus moves here after a button goes away, but the heading isn't something to press. */
+h1:focus {
+  outline: none;
+}
+
 ul {
   display: grid;
   gap: 2rem;
@@ -110,6 +119,28 @@ p {
 
 .plum {
   stroke: var(--plum);
+}
+
+.notice {
+  margin-bottom: 1.25rem;
+  color: var(--ink);
+}
+
+button {
+  margin-top: 1rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  border-radius: 0.3rem;
+  background: var(--ink);
+  color: var(--cloth);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
 
 /* Loading is nearly always instant, so the message waits to avoid a flash. */

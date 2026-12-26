@@ -39,3 +39,7 @@
 **Say "1 day ago", not "yesterday".** The panel counts time passed, so 25 hours can span two calendar days and "yesterday" could be wrong.
 
 **A thread colour for each site instead of its icon.** Showing site icons was rejected because it needs the `favicon` permission, which adds a warning. A colour worked out from the site's name costs nothing and is never the only clue, since the name is always shown.
+
+**You decide when a damaged list is deleted.** Replacing it automatically was rejected because it would lose your forms without telling you. The panel asks first, and the service worker checks again that the list really is damaged before deleting it.
+
+**A failed save is noted in session storage.** Local storage was rejected because it may be the thing that is full. The note stays until a change is really saved, so closing the tab doesn't hide it.

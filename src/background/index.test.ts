@@ -1,11 +1,16 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-type Listener = (message: unknown, sender: chrome.runtime.MessageSender) => void
+type Listener = (
+  message: unknown,
+  sender: chrome.runtime.MessageSender,
+  answer: (worked: boolean) => void,
+) => boolean
 
 let setPanelBehavior = vi.fn<typeof chrome.sidePanel.setPanelBehavior>()
 let setAccessLevel = vi.fn<(options: { accessLevel: string }) => Promise<void>>()
 let set = vi.fn<(items: { entries: unknown }) => Promise<void>>()
-let send: Listener
+let listen: Listener
+let session: { saveFailed?: boolean }
 let closeTab: (tab: number) => void
 let startBrowser: () => void
 let saved: { entries?: unknown }
@@ -13,6 +18,7 @@ let saved: { entries?: unknown }
 beforeEach(() => {
   vi.resetModules()
   saved = {}
+  session = {}
   setPanelBehavior.mockReset().mockResolvedValue()
   setAccessLevel.mockReset().mockResolvedValue()
   set.mockReset().mockImplementation((items) => {
@@ -21,17 +27,40 @@ beforeEach(() => {
   })
   vi.stubGlobal('chrome', {
     runtime: {
-      onMessage: { addListener: (listener: Listener) => (send = listener) },
+      id: 'abc',
+      onMessage: { addListener: (listener: Listener) => (listen = listener) },
       onStartup: { addListener: (listener: typeof startBrowser) => (startBrowser = listener) },
     },
     tabs: { onRemoved: { addListener: (listener: typeof closeTab) => (closeTab = listener) } },
     sidePanel: { setPanelBehavior },
-    storage: { local: { get: () => Promise.resolve(saved), set, setAccessLevel } },
+    storage: {
+      local: {
+        get: () => Promise.resolve(saved),
+        set,
+        remove: () => {
+          saved = {}
+          return Promise.resolve()
+        },
+        setAccessLevel,
+      },
+      session: {
+        set: (items: typeof session) => Promise.resolve((session = items)).then(() => undefined),
+        remove: () => Promise.resolve((session = {})).then(() => undefined),
+      },
+    },
   })
 })
 
 let sender = { origin: 'https://example.com', tab: { id: 7 } } as chrome.runtime.MessageSender
 let message = { type: 'edit', url: 'https://example.com/apply', title: 'Apply', filled: 3 }
+
+let panel = { origin: 'chrome-extension://abc' } as chrome.runtime.MessageSender
+
+function send(message: unknown, from: chrome.runtime.MessageSender) {
+  let answer = vi.fn<(worked: boolean) => void>()
+  let answersLater = listen(message, from, answer)
+  return { answer, answersLater }
+}
 
 test('an edit on a page is saved', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(1000)
@@ -92,6 +121,53 @@ test('a failed save is reported', async () => {
   await vi.waitFor(() => {
     expect(report).toHaveBeenCalledWith(expect.any(String), error)
   })
+})
+
+test('a failed save is remembered until one works', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  set.mockRejectedValueOnce(new Error('storage is full'))
+  await import('./index')
+  send(message, sender)
+  await vi.waitFor(() => {
+    expect(session).toEqual({ saveFailed: true })
+  })
+  send(message, sender)
+  await vi.waitFor(() => {
+    expect(session).toEqual({})
+  })
+})
+
+test('closing the tab after a failed save does not hide the failure', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  set.mockRejectedValueOnce(new Error('storage is full'))
+  await import('./index')
+  send(message, sender)
+  closeTab(7)
+  // Answered only after the changes before it, so both have ended by then.
+  let { answer } = send({ type: 'start-again' }, panel)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalled()
+  })
+  expect(session).toEqual({ saveFailed: true })
+})
+
+test('the panel can replace a damaged list, and is told when that is done', async () => {
+  saved = { entries: 'oops' }
+  await import('./index')
+  let { answer, answersLater } = send({ type: 'start-again' }, panel)
+  expect(answersLater).toBe(true)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalledWith(true)
+  })
+  expect(saved).toEqual({})
+})
+
+test('a web page cannot replace the list', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  saved = { entries: 'oops' }
+  await import('./index')
+  expect(send({ type: 'start-again' }, sender).answersLater).toBe(false)
+  expect(saved).toEqual({ entries: 'oops' })
 })
 
 test('the toolbar icon opens the side panel', async () => {

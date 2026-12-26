@@ -34,12 +34,14 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stitch per filled field up to 12, then a loose end. A site always gets the same thread colour.
 
-`src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is reported rather than replaced.
+`src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is never overwritten.
+
+When something goes wrong, the panel says so. If the saved list is damaged, it offers to delete it and start a new one. If the list doesn't load, it offers to try again. If the last change couldn't be saved, it warns that the list may be out of date.
 
 `src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept.
 
 ## Privacy
-For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. This stays in Chrome's local storage on your device.
+For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. This stays in Chrome's local storage on your device. It also notes whether the last save failed, which Chrome forgets when it closes.
 
 It never saves or logs what you type, and it makes no network requests. Chrome cannot enable it in incognito.
 

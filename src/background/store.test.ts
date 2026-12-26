@@ -5,6 +5,7 @@ import { readEntries } from '../shared/storage'
 let saved: Record<string, unknown>
 let get = vi.fn<(key: string) => Promise<Record<string, unknown>>>()
 let set = vi.fn<(items: Record<string, unknown>) => Promise<void>>()
+let remove = vi.fn<(key: string) => Promise<void>>()
 let setAccessLevel = vi.fn<typeof chrome.storage.local.setAccessLevel>()
 let store: typeof import('./store')
 
@@ -26,7 +27,11 @@ beforeEach(async () => {
     await Promise.resolve()
     Object.assign(saved, structuredClone(items))
   })
-  vi.stubGlobal('chrome', { storage: { local: { get, set, setAccessLevel } } })
+  remove.mockReset().mockImplementation((key) => {
+    saved = Object.fromEntries(Object.entries(saved).filter(([name]) => name !== key))
+    return Promise.resolve()
+  })
+  vi.stubGlobal('chrome', { storage: { local: { get, set, remove, setAccessLevel } } })
   vi.resetModules()
   store = await import('./store')
 })
@@ -82,6 +87,30 @@ test.each([
   await expect(readEntries()).rejects.toThrow('could not be read')
   await expect(store.updateEntries(() => [a])).rejects.toThrow('could not be read')
   expect(saved).toEqual({ entries })
+})
+
+test('a damaged list can be deleted to start again', async () => {
+  saved = { entries: 'oops' }
+  await store.deleteDamagedList()
+  await store.updateEntries((entries) => [...entries, a])
+  expect(await readEntries()).toEqual([a])
+})
+
+test('asking twice does not delete the new list', async () => {
+  saved = { entries: 'oops' }
+  await Promise.all([
+    store.deleteDamagedList(),
+    store.updateEntries((entries) => [...entries, a]),
+    store.deleteDamagedList(),
+  ])
+  expect(await readEntries()).toEqual([a])
+})
+
+test('a list is not deleted just because storage did not answer', async () => {
+  saved = { entries: [a] }
+  get.mockRejectedValueOnce(new Error('no answer'))
+  await expect(store.deleteDamagedList()).rejects.toThrow('no answer')
+  expect(await readEntries()).toEqual([a])
 })
 
 test('web pages are locked out of the saved list', async () => {
