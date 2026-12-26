@@ -1,12 +1,19 @@
 import { leaveAllTabs, leaveTab, recordEdit, type Entries } from '../shared/entries'
-import { readEdit, readLeave, type Sender } from '../shared/messages'
-import { lockStorage, updateEntries } from './store'
+import { isStartAgain, readEdit, readLeave, type Sender } from '../shared/messages'
+import { setSaveFailed } from '../shared/storage'
+import { deleteDamagedList, lockStorage, updateEntries } from './store'
 
-chrome.runtime.onMessage.addListener((message: unknown, sender) => {
+chrome.runtime.onMessage.addListener((message: unknown, sender, answer) => {
+  if (isStartAgain(message, sender, chrome.runtime.id)) {
+    void settle(deleteDamagedList()).then(answer)
+    // Tells Chrome that the answer will come later.
+    return true
+  }
   let change = toChange(message, sender)
   // The message itself is not logged, because it could hold something private.
   if (change) save(change)
   else console.error('Ignored a message that did not look right')
+  return false
 })
 
 // A closing page can't always send its last message, so the tab closing is checked too.
@@ -33,7 +40,24 @@ function toChange(message: unknown, sender: Sender) {
 }
 
 function save(change: (entries: Entries) => Entries) {
-  updateEntries(change).catch(report('Could not save the list'))
+  void settle(updateEntries(change))
+}
+
+/** Waits for a save, remembers whether it failed so the panel can say so, and returns if it worked. */
+async function settle(saving: Promise<boolean>): Promise<boolean> {
+  try {
+    // If nothing had to be written, an earlier failure still stands.
+    if (await saving) await rememberFailed(false)
+    return true
+  } catch (error) {
+    report('Could not save the list')(error)
+    await rememberFailed(true)
+    return false
+  }
+}
+
+function rememberFailed(failed: boolean): Promise<void> {
+  return setSaveFailed(failed).catch(report('Could not remember whether the last save worked'))
 }
 
 function report(problem: string) {

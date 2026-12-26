@@ -2,7 +2,7 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: in progress.** It notices forms you start and saves them, but the side panel is still a placeholder and doesn't list them yet.
+**Status: in progress.** It notices forms you start and lists them in the side panel. You can't act on the list or mark a form done yet.
 
 ## Setup
 Needs Node 24 or newer and Chrome 140 or newer.
@@ -30,12 +30,20 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 `src/shared/entries.ts` holds the rules for the list. A form is added once two fields are filled, and the same page is listed once even if it is open in several tabs. Clearing the form removes it.
 
-`src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is reported rather than replaced.
+`src/panel/view.ts` decides what the panel lists. A form you left is listed at once, and one still open in a tab after ten minutes without edits. The one you edited last comes first. `src/panel/render.ts` puts the list on screen, using page titles only as plain text.
+
+The panel updates while it is open, whenever saved data changes and every 30 seconds so the ages stay right. `src/panel/update.ts` changes what is already on screen instead of redrawing it, so keyboard focus stays where it was.
+
+Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stitch per filled field up to 12, then a loose end. A site always gets the same thread colour.
+
+`src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is never overwritten.
+
+When something goes wrong, the panel says so. If the saved list is damaged, it offers to delete it and start a new one. If the list doesn't load, it offers to try again. If the last change couldn't be saved, it warns that the list may be out of date.
 
 `src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept.
 
 ## Privacy
-For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. This stays in Chrome's local storage on your device.
+For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. This stays in Chrome's local storage on your device. It also notes whether the last save failed, which Chrome forgets when it closes.
 
 It never saves or logs what you type, and it makes no network requests. Chrome cannot enable it in incognito.
 
@@ -45,8 +53,11 @@ It never saves or logs what you type, and it makes no network requests. Chrome c
 | `storage` | Save the list on this device |
 | Runs on all `http` and `https` pages | Forms can be anywhere, so it has to be able to notice one on any site. Chrome words this as "Read and change all your data on all websites" |
 
+## Credits
+The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) under the SIL Open Font License. It is bundled in `public/fonts`, so nothing loads from the web.
+
 ## Known limits
-- The side panel doesn't show the saved forms yet, and submitting a form isn't noticed yet, so a finished form stays saved.
+- Submitting a form isn't noticed yet, so a finished form stays listed.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
 - If you leave a form and come back, only the fields you edit after coming back are counted.
 - Only forms built with a `<form>` element are tracked, and not those inside iframes.

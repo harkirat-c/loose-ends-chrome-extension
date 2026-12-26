@@ -11,6 +11,7 @@ export default defineConfig(globalIgnores(['dist']), js.configs.recommended, {
   languageOptions: { parserOptions: { projectService: true } },
   rules: {
     'prefer-const': 'off',
+    '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
     'no-console': ['error', { allow: ['error'] }],
     'no-restricted-syntax': [
       'error',

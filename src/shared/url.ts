@@ -53,3 +53,8 @@ function cleanHash(hash: string): string {
   if (!isRoute || !parts.every((part) => part === '' || plainText.test(part))) return ''
   return route + cleanQuery(query)
 }
+
+/** The site as people know it, such as `example.com`. */
+export function siteOf(url: string): string {
+  return new URL(url).hostname.replace(/^www\./, '')
+}

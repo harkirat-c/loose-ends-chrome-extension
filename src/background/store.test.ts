@@ -1,9 +1,11 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Entry } from '../shared/entries'
+import { readEntries } from '../shared/storage'
 
 let saved: Record<string, unknown>
 let get = vi.fn<(key: string) => Promise<Record<string, unknown>>>()
 let set = vi.fn<(items: Record<string, unknown>) => Promise<void>>()
+let remove = vi.fn<(key: string) => Promise<void>>()
 let setAccessLevel = vi.fn<typeof chrome.storage.local.setAccessLevel>()
 let store: typeof import('./store')
 
@@ -25,18 +27,22 @@ beforeEach(async () => {
     await Promise.resolve()
     Object.assign(saved, structuredClone(items))
   })
-  vi.stubGlobal('chrome', { storage: { local: { get, set, setAccessLevel } } })
+  remove.mockReset().mockImplementation((key) => {
+    saved = Object.fromEntries(Object.entries(saved).filter(([name]) => name !== key))
+    return Promise.resolve()
+  })
+  vi.stubGlobal('chrome', { storage: { local: { get, set, remove, setAccessLevel } } })
   vi.resetModules()
   store = await import('./store')
 })
 
 test('starts with an empty list', async () => {
-  expect(await store.readEntries()).toEqual([])
+  expect(await readEntries()).toEqual([])
 })
 
 test('saves a change', async () => {
   await store.updateEntries((entries) => [...entries, a])
-  expect(await store.readEntries()).toEqual([a])
+  expect(await readEntries()).toEqual([a])
 })
 
 test('two quick changes are both kept', async () => {
@@ -44,7 +50,7 @@ test('two quick changes are both kept', async () => {
     store.updateEntries((entries) => [...entries, a]),
     store.updateEntries((entries) => [...entries, b]),
   ])
-  expect(await store.readEntries()).toEqual([a, b])
+  expect(await readEntries()).toEqual([a, b])
 })
 
 test('the list survives Chrome stopping the service worker', async () => {
@@ -52,7 +58,7 @@ test('the list survives Chrome stopping the service worker', async () => {
   vi.resetModules()
   let restarted = await import('./store')
   await restarted.updateEntries((entries) => [...entries, b])
-  expect(await restarted.readEntries()).toEqual([a, b])
+  expect(await readEntries()).toEqual([a, b])
 })
 
 test('a change that does nothing is not saved', async () => {
@@ -66,19 +72,45 @@ test('a failed save is reported and does not block the next one', async () => {
   let next = store.updateEntries((entries) => [...entries, b])
   await expect(failed).rejects.toThrow('storage is full')
   await next
-  expect(await store.readEntries()).toEqual([b])
+  expect(await readEntries()).toEqual([b])
 })
 
 test.each([
   ['not a list', 'oops'],
   ['a list of something else', [{ url: 1 }]],
   ['an entry with bad tabs', [{ ...a, tabs: ['1'] }]],
+  ['a link that is damaged', [{ ...a, url: 'https//a' }]],
+  ['a link that is not a web page', [{ ...a, url: 'javascript:alert(1)' }]],
   ['an entry with a missing part', [{ ...a, title: undefined }]],
 ])('unreadable data is reported and never overwritten: %s', async (_, entries) => {
   saved = { entries }
-  await expect(store.readEntries()).rejects.toThrow('could not be read')
+  await expect(readEntries()).rejects.toThrow('could not be read')
   await expect(store.updateEntries(() => [a])).rejects.toThrow('could not be read')
   expect(saved).toEqual({ entries })
+})
+
+test('a damaged list can be deleted to start again', async () => {
+  saved = { entries: 'oops' }
+  await store.deleteDamagedList()
+  await store.updateEntries((entries) => [...entries, a])
+  expect(await readEntries()).toEqual([a])
+})
+
+test('asking twice does not delete the new list', async () => {
+  saved = { entries: 'oops' }
+  await Promise.all([
+    store.deleteDamagedList(),
+    store.updateEntries((entries) => [...entries, a]),
+    store.deleteDamagedList(),
+  ])
+  expect(await readEntries()).toEqual([a])
+})
+
+test('a list is not deleted just because storage did not answer', async () => {
+  saved = { entries: [a] }
+  get.mockRejectedValueOnce(new Error('no answer'))
+  await expect(store.deleteDamagedList()).rejects.toThrow('no answer')
+  expect(await readEntries()).toEqual([a])
 })
 
 test('web pages are locked out of the saved list', async () => {

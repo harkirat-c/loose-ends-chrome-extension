@@ -1,0 +1,155 @@
+@font-face {
+  font-family: 'Familjen Grotesk';
+  font-weight: 400 700;
+  src: url('/fonts/familjen-grotesk.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light dark;
+  --cloth: light-dark(#e8edf3, #1a2140);
+  --ink: light-dark(#1d2547, #e6eaf5);
+  --faded: light-dark(#4f5a80, #a9b3d6);
+  --madder: light-dark(#b4304a, #f0879a);
+  --ochre: light-dark(#8a6410, #e2be6c);
+  --moss: light-dark(#4e7a3a, #a3cf8b);
+  --teal: light-dark(#1f7f86, #6fcbd1);
+  --plum: light-dark(#7b4397, #cda0e4);
+  --edge: 1.25rem;
+
+  background: var(--cloth);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+  padding: 1.5rem var(--edge) 2rem;
+  /* Set here because Chrome gives the body of extension pages its own font and size. */
+  font: 1rem/1.45 'Familjen Grotesk', system-ui, sans-serif;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h1 + p {
+  margin-top: 0.5rem;
+}
+
+/* Focus moves here after a button goes away, but the heading isn't something to press. */
+h1:focus {
+  outline: none;
+}
+
+ul {
+  display: grid;
+  gap: 2rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  /* Keeps right-to-left titles beside the rest of their item. */
+  text-align: left;
+}
+
+p {
+  margin: 0.125rem 0 0;
+  color: var(--faded);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.open {
+  color: var(--ink);
+}
+
+.thread {
+  display: block;
+  height: 1.75rem;
+  /* The thread comes in from the edge of the panel. */
+  margin: 0 0 0.25rem calc(-1 * var(--edge));
+  overflow: visible;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.seam {
+  width: calc(100% + 2 * var(--edge));
+  margin-top: 2rem;
+}
+
+.seam ~ p {
+  margin-top: 0.5rem;
+}
+
+.tail {
+  stroke-width: 2;
+}
+
+.madder {
+  stroke: var(--madder);
+}
+
+.ochre {
+  stroke: var(--ochre);
+}
+
+.moss {
+  stroke: var(--moss);
+}
+
+.teal {
+  stroke: var(--teal);
+}
+
+.plum {
+  stroke: var(--plum);
+}
+
+.notice {
+  margin-bottom: 1.25rem;
+  color: var(--ink);
+}
+
+button {
+  margin-top: 1rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  border-radius: 0.3rem;
+  background: var(--ink);
+  color: var(--cloth);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* Loading is nearly always instant, so the message waits to avoid a flash. */
+.loading {
+  animation: appear 0s 300ms backwards;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}

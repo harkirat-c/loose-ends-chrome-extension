@@ -1,3 +1,5 @@
+import { cleanUrl } from './url'
+
 /** One unfinished form. The cleaned link identifies it, so a page is never listed twice. */
 export type Entry = {
   url: string
@@ -62,6 +64,7 @@ function isEntry(value: unknown): value is Entry {
   let entry = value as Partial<Record<keyof Entry, unknown>>
   return (
     typeof entry.url === 'string' &&
+    cleanUrl(entry.url) !== undefined &&
     typeof entry.title === 'string' &&
     [entry.filled, entry.startedAt, entry.editedAt].every(Number.isFinite) &&
     Array.isArray(entry.tabs) &&

@@ -31,3 +31,17 @@
 **Once sensitive, always sensitive.** "Show password" buttons turn a password into a plain text box. Checking each field afresh would then count it, so a sensitive field or form stays skipped until the page reloads.
 
 **Notice leaving in three ways.** The page says when it goes away, Chrome says when a tab closes, and a browser restart clears every tab. Relying on the page alone was rejected because a crash or a quick close can cut it off. None of these need the `tabs` permission.
+
+**A bundled font and a cloth and thread look.** Loading a font from the web was rejected because it is a network request, and system fonts because they make the panel look like any other. The font covers Latin letters only (19 KB), so other scripts fall back to the system font.
+
+**Contrast is a test, not a promise.** The text colours are read from the stylesheet and checked against WCAG AA in light and dark mode, so changing a colour can't quietly make text hard to read.
+
+**Say "1 day ago", not "yesterday".** The panel counts time passed, so 25 hours can span two calendar days and "yesterday" could be wrong.
+
+**A thread colour for each site instead of its icon.** Showing site icons was rejected because it needs the `favicon` permission, which adds a warning. A colour worked out from the site's name costs nothing and is never the only clue, since the name is always shown.
+
+**You decide when a damaged list is deleted.** Replacing it automatically was rejected because it would lose your forms without telling you. The panel asks first, and the service worker checks again that the list really is damaged before deleting it.
+
+**A failed save is noted in session storage.** Local storage was rejected because it may be the thing that is full. The note stays until a change is really saved, so closing the tab doesn't hide it.
+
+**Change the list in place when it updates.** Redrawing it each time was simpler, but it drops keyboard focus. A library such as lit-html was rejected because about 40 lines cover what the panel needs.
