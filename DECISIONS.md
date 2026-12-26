@@ -37,3 +37,5 @@
 **Contrast is a test, not a promise.** The text colours are read from the stylesheet and checked against WCAG AA in light and dark mode, so changing a colour can't quietly make text hard to read.
 
 **Say "1 day ago", not "yesterday".** The panel counts time passed, so 25 hours can span two calendar days and "yesterday" could be wrong.
+
+**A thread colour for each site instead of its icon.** Showing site icons was rejected because it needs the `favicon` permission, which adds a warning. A colour worked out from the site's name costs nothing and is never the only clue, since the name is always shown.

@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest'
 import html from './index.html?raw'
 import css from './panel.css?raw'
+import { colors } from './thread'
 
-// WCAG AA for normal text.
-let minContrast = 4.5
+// WCAG AA, for normal text and for drawings.
+let minTextContrast = 4.5
+let minDrawingContrast = 3
 
 function color(name: string, mode: 'light' | 'dark'): string {
   let match = new RegExp(`--${name}: light-dark\\((#\\w{6}), (#\\w{6})\\)`).exec(css)
@@ -32,7 +34,14 @@ test.each([
   ['faded', 'light'],
   ['faded', 'dark'],
 ] as const)('%s text is readable in %s mode', (name, mode) => {
-  expect(contrast(color(name, mode), color('cloth', mode))).toBeGreaterThanOrEqual(minContrast)
+  expect(contrast(color(name, mode), color('cloth', mode))).toBeGreaterThanOrEqual(minTextContrast)
+})
+
+test.each(colors)('%s thread stands out in both modes', (name) => {
+  for (let mode of ['light', 'dark'] as const) {
+    let ratio = contrast(color(name, mode), color('cloth', mode))
+    expect(ratio).toBeGreaterThanOrEqual(minDrawingContrast)
+  }
 })
 
 test('the panel loads nothing from the web', () => {

@@ -22,7 +22,7 @@ function show(items: Item[]) {
 
 test('lists each form with its title, site and age', () => {
   let rows = show([item(), item({ title: 'Join', site: 'club.example' })]).querySelectorAll('li')
-  expect([...rows].map((row) => [...row.children].map((part) => part.textContent))).toEqual([
+  expect([...rows].map((row) => [...row.querySelectorAll('h2, p')].map((part) => part.textContent))).toEqual([
     ['Apply', 'example.com', '3 fields filled, 1 hour ago'],
     ['Join', 'club.example', '3 fields filled, 1 hour ago'],
   ])
@@ -47,4 +47,10 @@ test('a title written as HTML is shown as plain text', () => {
   let main = show([item({ title })])
   expect(main.querySelector('h2')?.textContent).toBe(title)
   expect(main.querySelector('img, b')).toBeNull()
+})
+
+test('draws a stitch for each field, hidden from screen readers', () => {
+  let drawing = show([item({ filled: 5 })]).querySelector('svg')
+  expect(drawing?.querySelector('path')?.getAttribute('d')?.match(/M/g)).toHaveLength(5)
+  expect(drawing?.getAttribute('aria-hidden')).toBe('true')
 })

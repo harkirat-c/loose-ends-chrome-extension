@@ -32,6 +32,8 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 `src/panel/view.ts` decides what the panel lists. A form you left is listed at once, and one still open in a tab after ten minutes without edits. The one you edited last comes first. `src/panel/render.ts` puts the list on screen, using page titles only as plain text.
 
+Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stitch per filled field up to 12, then a loose end. A site always gets the same thread colour.
+
 `src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is reported rather than replaced.
 
 `src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept.

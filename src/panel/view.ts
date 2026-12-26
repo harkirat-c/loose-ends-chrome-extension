@@ -30,7 +30,7 @@ function toItem({ url, title, filled, editedAt, tabs }: Entry, now: number): Ite
     site,
     filled,
     // A form is only saved with two or more fields, so this is always plural.
-    detail: `${filled.toString()} fields filled, ${ago(now - editedAt)}`,
+    detail: `${filled} fields filled, ${ago(now - editedAt)}`,
     isOpen: tabs.length > 0,
   }
 }
