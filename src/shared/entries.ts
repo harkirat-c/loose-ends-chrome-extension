@@ -48,6 +48,11 @@ export function leaveTab(entries: Entries, tab: number): Entries {
   return entries.map((entry) => ({ ...entry, tabs: entry.tabs.filter((open) => open !== tab) }))
 }
 
+export function removeEntry(entries: Entries, url: string): Entries {
+  if (!entries.some((entry) => entry.url === url)) return entries
+  return entries.filter((entry) => entry.url !== url)
+}
+
 /** Tab IDs mean nothing after the browser restarts. */
 export function leaveAllTabs(entries: Entries): Entries {
   if (entries.every((entry) => entry.tabs.length === 0)) return entries

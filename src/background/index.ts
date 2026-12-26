@@ -1,11 +1,12 @@
-import { leaveAllTabs, leaveTab, recordEdit, type Entries } from '../shared/entries'
-import { isStartAgain, readEdit, readLeave, type Sender } from '../shared/messages'
+import { leaveAllTabs, leaveTab, recordEdit, removeEntry, type Entries } from '../shared/entries'
+import { readCommand, readEdit, readLeave, type Command, type Sender } from '../shared/messages'
 import { setSaveFailed } from '../shared/storage'
 import { deleteDamagedList, lockStorage, updateEntries } from './store'
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, answer) => {
-  if (isStartAgain(message, sender, chrome.runtime.id)) {
-    void settle(deleteDamagedList()).then(answer)
+  let command = readCommand(message, sender, chrome.runtime.id)
+  if (command) {
+    void settle(run(command)).then(answer)
     // Tells Chrome that the answer will come later.
     return true
   }
@@ -30,6 +31,12 @@ lockStorage().catch(report('Could not lock the saved list away from web pages'))
 chrome.sidePanel
   .setPanelBehavior({ openPanelOnActionClick: true })
   .catch(report('Could not make the toolbar icon open the side panel'))
+
+function run(command: Command): Promise<boolean> {
+  if (command.type === 'start-again') return deleteDamagedList()
+  let { url } = command
+  return updateEntries((entries) => removeEntry(entries, url))
+}
 
 function toChange(message: unknown, sender: Sender) {
   let edit = readEdit(message, sender, Date.now())

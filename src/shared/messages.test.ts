@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { isStartAgain, readEdit, readLeave, type Sender } from './messages'
+import { readCommand, readEdit, readLeave, type Sender } from './messages'
 
 let sender: Sender = { origin: 'https://example.com', tab: { id: 7 } }
 let message = { type: 'edit', url: 'https://example.com/apply', title: 'Apply', filled: 3 }
@@ -69,11 +69,31 @@ test.each([undefined, null, 'leave', {}, message])('%j is not a leave message', 
   expect(readLeave(other, sender)).toBeUndefined()
 })
 
-test.each<[string, unknown, Sender, boolean]>([
-  ['the panel', { type: 'start-again' }, { origin: 'chrome-extension://abc' }, true],
-  ['a web page', { type: 'start-again' }, sender, false],
-  ['another extension', { type: 'start-again' }, { origin: 'chrome-extension://xyz' }, false],
-  ['the panel, about something else', message, { origin: 'chrome-extension://abc' }, false],
-])('starting again when asked by %s', (_, asked, from, expected) => {
-  expect(isStartAgain(asked, from, 'abc')).toBe(expected)
+let panel: Sender = { origin: 'chrome-extension://abc' }
+let commands = [{ type: 'start-again' }, { type: 'remove', url: 'https://example.com/apply' }]
+
+test.each(commands)('the panel may send $type', (command) => {
+  expect(readCommand({ ...command, extra: 1 }, panel, 'abc')).toEqual(command)
+})
+
+test.each<[string, Sender]>([
+  ['a web page', sender],
+  ['another extension', { origin: 'chrome-extension://xyz' }],
+  ['a sandboxed frame', { origin: 'null' }],
+  ['a sender with no origin', {}],
+])('no command is accepted from %s', (_, from) => {
+  for (let command of commands) expect(readCommand(command, from, 'abc')).toBeUndefined()
+})
+
+test.each([
+  undefined,
+  null,
+  'remove',
+  {},
+  message,
+  { type: 'leave' },
+  { type: 'remove' },
+  { type: 'remove', url: 1 },
+])('%j is not a command, even from the panel', (other) => {
+  expect(readCommand(other, panel, 'abc')).toBeUndefined()
 })

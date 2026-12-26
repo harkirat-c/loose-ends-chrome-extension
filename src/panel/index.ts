@@ -1,4 +1,4 @@
-import type { StartAgainMessage } from '../shared/messages'
+import type { Command } from '../shared/messages'
 import { DamagedListError, readEntries, readSaveFailed } from '../shared/storage'
 import { damaged, render, renderProblem, renderSaveFailed, unavailable } from './render'
 import { updateChildren } from './update'
@@ -43,10 +43,10 @@ function retry() {
 }
 
 function startAgain() {
-  let message: StartAgainMessage = { type: 'start-again' }
+  let command: Command = { type: 'start-again' }
   // If this fails, loading again shows the problem and the button once more.
   chrome.runtime
-    .sendMessage(message)
+    .sendMessage(command)
     .catch((error: unknown) => {
       console.error('Could not start a new list', error)
     })

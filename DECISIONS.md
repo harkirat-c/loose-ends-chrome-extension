@@ -45,3 +45,5 @@
 **A failed save is noted in session storage.** Local storage was rejected because it may be the thing that is full. The note stays until a change is really saved, so closing the tab doesn't hide it.
 
 **Change the list in place when it updates.** Redrawing it each time was simpler, but it drops keyboard focus. A library such as lit-html was rejected because about 40 lines cover what the panel needs.
+
+**Know the panel by its origin.** Commands such as taking a form off the list must not work from a web page. Checking that a message comes from no tab was rejected, because the panel can also be opened in one. Chrome fills in the origin itself, so a page can't fake it.

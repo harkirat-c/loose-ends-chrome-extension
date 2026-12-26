@@ -170,6 +170,47 @@ test('a web page cannot replace the list', async () => {
   expect(saved).toEqual({ entries: 'oops' })
 })
 
+test('the panel can take a form off the list, and only that one', async () => {
+  await import('./index')
+  send(message, sender)
+  let other = 'https://example.com/other'
+  send({ ...message, url: other }, { ...sender, tab: { id: 8 } } as typeof sender)
+  let { answer } = send({ type: 'remove', url: message.url }, panel)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalledWith(true)
+  })
+  expect(saved.entries).toEqual([expect.objectContaining({ url: other })])
+})
+
+test('the panel is told when a form could not be taken off the list', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  await import('./index')
+  send(message, sender)
+  await vi.waitFor(() => {
+    expect(saved.entries).toHaveLength(1)
+  })
+  set.mockRejectedValueOnce(new Error('storage is not working'))
+  let { answer } = send({ type: 'remove', url: message.url }, panel)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalledWith(false)
+  })
+  expect(saved.entries).toHaveLength(1)
+})
+
+test('a web page cannot take its own form off the list', async () => {
+  let report = vi.spyOn(console, 'error').mockReturnValue()
+  await import('./index')
+  send(message, sender)
+  expect(send({ type: 'remove', url: message.url }, sender).answersLater).toBe(false)
+  expect(report).toHaveBeenCalledOnce()
+  // Answered only after the changes before it, so a removal would have happened by then.
+  let { answer } = send({ type: 'start-again' }, panel)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalled()
+  })
+  expect(saved.entries).toHaveLength(1)
+})
+
 test('the toolbar icon opens the side panel', async () => {
   await import('./index')
   expect(setPanelBehavior).toHaveBeenCalledWith({ openPanelOnActionClick: true })

@@ -11,7 +11,7 @@ Needs Node 24 or newer and Chrome 140 or newer.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `dist` folder.
 
-`npm run check` runs the typecheck, lint, tests and build. `npm run dev` rebuilds on change (macOS and Linux).
+`npm run check` runs the typecheck, lint, tests and build. `npm run dev` rebuilds on change (macOS and Linux). Stop it before running `check`, because both write to `dist`.
 
 `npm run demo` serves a page of test forms at `http://localhost:5173`. The words beside each form and field show how they are classified, and the links at the top show what would be saved.
 
@@ -40,7 +40,7 @@ Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stit
 
 When something goes wrong, the panel says so. If the saved list is damaged, it offers to delete it and start a new one. If the list doesn't load, it offers to try again. If the last change couldn't be saved, it warns that the list may be out of date.
 
-`src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept.
+`src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept. Commands that change the list, such as taking a form off it, are accepted only from the extension's own pages.
 
 ## Privacy
 For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. This stays in Chrome's local storage on your device. It also notes whether the last save failed, which Chrome forgets when it closes.

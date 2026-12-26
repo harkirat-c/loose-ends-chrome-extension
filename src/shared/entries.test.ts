@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { leaveAllTabs, leaveTab, recordEdit, type Edit, type Entry } from './entries'
+import { leaveAllTabs, leaveTab, recordEdit, removeEntry, type Edit, type Entry } from './entries'
 
 let url = 'https://example.com/apply'
 
@@ -94,4 +94,23 @@ test('nothing to change gives back the same list, so it need not be saved', () =
   let entries = [entry({ tabs: [] })]
   expect(leaveTab(entries, 9)).toBe(entries)
   expect(leaveAllTabs(entries)).toBe(entries)
+})
+
+test('one form can be taken off the list, open or not', () => {
+  let left = entry({ url: 'https://example.com/left', tabs: [] })
+  expect(removeEntry([entry(), left], url)).toEqual([left])
+  expect(removeEntry([entry(), left], left.url)).toEqual([entry()])
+})
+
+test('taking off a form that has already gone changes nothing', () => {
+  let entries = [entry()]
+  expect(removeEntry(entries, 'https://example.com/other')).toBe(entries)
+})
+
+test('typing again brings back a form that was taken off', () => {
+  let entries = removeEntry([entry()], url)
+  expect(leaveTab(entries, 1)).toBe(entries)
+  expect(recordEdit(entries, edit({ at: 5000 }))).toEqual([
+    entry({ startedAt: 5000, editedAt: 5000 }),
+  ])
 })

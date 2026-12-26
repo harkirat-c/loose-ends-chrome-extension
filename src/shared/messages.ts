@@ -12,8 +12,8 @@ export type EditMessage = {
 /** What a content script sends when its page goes away. */
 export type LeaveMessage = { type: 'leave' }
 
-/** What the panel sends to replace a damaged list with a new one. */
-export type StartAgainMessage = { type: 'start-again' }
+/** What the panel can ask for: replace a damaged list, or take one form off the list. */
+export type Command = { type: 'start-again' } | { type: 'remove'; url: string }
 
 /** The sender details that Chrome fills in, so a page can't fake them. */
 export type Sender = {
@@ -43,11 +43,20 @@ export function readLeave(message: unknown, sender: Sender): number | undefined 
   return partsOf(message).type === 'leave' ? sender.tab?.id : undefined
 }
 
-/** Only the extension's own pages may ask for this. Web pages have a different origin. */
-export function isStartAgain(message: unknown, sender: Sender, extensionId: string): boolean {
-  return (
-    partsOf(message).type === 'start-again' && sender.origin === `chrome-extension://${extensionId}`
-  )
+/**
+ * Checks a command, or returns undefined to refuse it. Only the extension's own pages may send one.
+ * Chrome fills in the origin, so a web page can't pass for the panel.
+ */
+export function readCommand(
+  message: unknown,
+  sender: Sender,
+  extensionId: string,
+): Command | undefined {
+  if (sender.origin !== `chrome-extension://${extensionId}`) return undefined
+  let { type, url } = partsOf(message)
+  if (type === 'start-again') return { type }
+  if (type === 'remove' && typeof url === 'string') return { type, url }
+  return undefined
 }
 
 function partsOf(message: unknown): Partial<Record<keyof EditMessage, unknown>> {
