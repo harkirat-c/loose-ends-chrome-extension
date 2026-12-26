@@ -6,6 +6,7 @@ export type Problem = { title: string; detail: string; fix: string }
 export type Actions = {
   jumpBack: (url: string) => void
   done: (url: string, row: Element) => void
+  dismiss: (url: string, row: Element) => void
 }
 
 export let saveFailed =
@@ -67,7 +68,7 @@ function renderEmpty(): Element[] {
   ]
 }
 
-function renderItem(item: Item, { jumpBack, done }: Actions): HTMLElement {
+function renderItem(item: Item, { jumpBack, done, dismiss }: Actions): HTMLElement {
   let { url, title, site, filled, detail, isOpen } = item
   let heading = text('h2', title)
   // Lets the title's own language set its reading direction.
@@ -86,10 +87,14 @@ function renderItem(item: Item, { jumpBack, done }: Actions): HTMLElement {
   let finish = renderButton('Done', () => {
     done(url, row)
   })
+  let drop = renderButton('Dismiss', () => {
+    dismiss(url, row)
+  })
   // Tells the buttons apart when they are read out without the rest of the row.
   jump.ariaLabel = `Jump back to ${title}`
   finish.ariaLabel = `Done with ${title}`
-  row.append(jump, finish)
+  drop.ariaLabel = `Dismiss ${title}`
+  row.append(jump, finish, drop)
   return row
 }
 

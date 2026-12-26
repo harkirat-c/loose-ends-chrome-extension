@@ -1,7 +1,7 @@
 import type { Command } from '../shared/messages'
 import { DamagedListError, readEntries, readSaveFailed } from '../shared/storage'
 import { jumpBack } from './jump'
-import { tieKnot } from './motion'
+import { playEnding, type Ending } from './motion'
 import {
   damaged,
   jumpFailed,
@@ -11,6 +11,7 @@ import {
   renderProblem,
   saveFailed,
   unavailable,
+  type Actions,
 } from './render'
 import { updateChildren } from './update'
 import { toItems } from './view'
@@ -18,10 +19,22 @@ import { toItems } from './view'
 // Often enough that "1 minute ago" and the ten minute wait stay about right.
 let refreshEvery = 30_000
 
+let actions: Actions = {
+  jumpBack: (url) => {
+    attempt(jumpBack(url), jumpFailed)
+  },
+  done: (url, row) => {
+    remove(url, row, 'done')
+  },
+  dismiss: (url, row) => {
+    remove(url, row, 'dismissed')
+  },
+}
+
 let lastLoad = 0
 // What went wrong with the last button pressed, if anything.
 let failure: string | undefined
-// The list isn't changed while a form is being tied off, so there is time to see it.
+// The list isn't changed while a form's thread is being tied or snipped, so there is time to see it.
 let motion: Promise<unknown> = Promise.resolve()
 
 chrome.storage.onChanged.addListener(() => void load())
@@ -36,7 +49,7 @@ async function load() {
     // A newer load has started, and this one may hold an older list.
     if (thisLoad !== lastLoad) return
     let notices = [...(didSaveFail ? [saveFailed] : []), ...(failure ? [failure] : [])]
-    let list = render(toItems(entries, Date.now()), { jumpBack: jump, done })
+    let list = render(toItems(entries, Date.now()), actions)
     show([...notices.map(renderNotice), ...list])
   } catch (error) {
     if (thisLoad !== lastLoad) return
@@ -55,12 +68,8 @@ function show(contents: Element[]) {
   if (focused && !focused.isConnected) focusHeading()
 }
 
-function jump(url: string) {
-  attempt(jumpBack(url), jumpFailed)
-}
-
-function done(url: string, row: Element) {
-  motion = Promise.all([motion, tieKnot(row)])
+function remove(url: string, row: Element, ending: Ending) {
+  motion = Promise.all([motion, playEnding(row, ending)])
   attempt(send({ type: 'remove', url }), removeFailed)
 }
 

@@ -2,7 +2,7 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. You can mark a form done, but not undo that yet.
+**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. You can mark a form done or dismiss it, but not undo that yet.
 
 ## Setup
 Needs Node 24 or newer and Chrome 140 or newer.
@@ -36,7 +36,7 @@ The panel updates while it is open, whenever saved data changes and every 30 sec
 
 **Jump back** (`src/panel/jump.ts`) switches to the tab a form is still open in, with what you typed still there. If you closed it, the page opens in a new tab, and you start again because what you type is never saved.
 
-**Done** takes a form off the list, and its loose thread is pulled into a knot first (`src/panel/motion.ts`). The change is saved straight away, so closing the panel early doesn't lose it. Typing in the form again lists it again.
+**Done** and **Dismiss** both take a form off the list. Done is for one you finished, and pulls its loose thread into a knot. Dismiss is for one you don't want to finish, and snips the thread off (`src/panel/motion.ts`). The change is saved straight away, so closing the panel early doesn't lose it. Typing in the form again lists it again.
 
 Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stitch per filled field up to 12, then a loose end. A site always gets the same thread colour.
 

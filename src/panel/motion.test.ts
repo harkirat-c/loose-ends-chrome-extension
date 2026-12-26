@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { tieKnot } from './motion'
+import { playEnding } from './motion'
 
 function rowWith(...finished: Promise<unknown>[]) {
   let getAnimations = vi.fn(() => finished.map((finished) => ({ finished })))
@@ -10,7 +10,7 @@ test('waits until every movement in the row has ended', async () => {
   let end: (value?: unknown) => void = () => undefined
   let row = rowWith(Promise.resolve(), new Promise((resolve) => (end = resolve)))
   let ended = vi.fn()
-  let tying = tieKnot(row).then(ended)
+  let tying = playEnding(row, 'done').then(ended)
   expect(row.className).toBe('done')
   await new Promise((resolve) => setTimeout(resolve))
   expect(ended).not.toHaveBeenCalled()
@@ -19,9 +19,9 @@ test('waits until every movement in the row has ended', async () => {
 })
 
 test('ends at once when motion is off', async () => {
-  await tieKnot(rowWith())
+  await playEnding(rowWith(), 'dismissed')
 })
 
 test('a movement that is cut short is not an error', async () => {
-  await tieKnot(rowWith(Promise.reject(new Error('cancelled'))))
+  await playEnding(rowWith(Promise.reject(new Error('cancelled'))), 'done')
 })

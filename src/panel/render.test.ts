@@ -16,10 +16,11 @@ function item(changes: Partial<Item> = {}): Item {
 
 let jumpBack = vi.fn<(url: string) => void>()
 let done = vi.fn<(url: string, row: Element) => void>()
+let dismiss = vi.fn<(url: string, row: Element) => void>()
 
 function show(items: Item[]) {
   let main = document.createElement('main')
-  main.append(...render(items, { jumpBack, done }))
+  main.append(...render(items, { jumpBack, done, dismiss }))
   return main
 }
 
@@ -79,12 +80,15 @@ test('each form has its own button to jump back to it', () => {
   expect(jumpBack).toHaveBeenCalledExactlyOnceWith('https://club.example/')
 })
 
-test('each form has its own button to say it is done', () => {
+test.each([
+  ['Done', 'Done with Join', 1, done],
+  ['Dismiss', 'Dismiss Join', 2, dismiss],
+])('each form has its own %s button', (label, spoken, place, action) => {
   let main = show([item(), item({ url: 'https://club.example/', title: 'Join' })])
   let row = main.querySelectorAll('li')[1]
-  let button = row?.querySelectorAll('button')[1]
-  expect(button?.textContent).toBe('Done')
-  expect(button?.ariaLabel).toBe('Done with Join')
+  let button = row?.querySelectorAll('button')[place]
+  expect(button?.textContent).toBe(label)
+  expect(button?.ariaLabel).toBe(spoken)
   button?.click()
-  expect(done).toHaveBeenCalledExactlyOnceWith('https://club.example/', row)
+  expect(action).toHaveBeenCalledExactlyOnceWith('https://club.example/', row)
 })

@@ -243,29 +243,32 @@ test('says when a form can’t be opened, until one can', async () => {
   })
 })
 
-function pressDone() {
+function press(label: string) {
   let row = document.querySelector('li')
-  let button = row?.querySelectorAll('button')[1]
+  let button = [...(row?.querySelectorAll('button') ?? [])].find((button) => button.textContent === label)
   button?.focus()
   button?.click()
   return row
 }
 
-test('a form that is done leaves the list once its knot is tied', async () => {
-  let tied: (value?: unknown) => void = () => undefined
-  motions = [{ finished: new Promise((resolve) => (tied = resolve)) }]
+test.each([
+  ['Done', 'done'],
+  ['Dismiss', 'dismissed'],
+])('%s takes a form off the list once its thread has ended', async (label, ending) => {
+  let ended: (value?: unknown) => void = () => undefined
+  motions = [{ finished: new Promise((resolve) => (ended = resolve)) }]
   get.mockResolvedValueOnce({ entries: [form] }).mockResolvedValue({ entries: [] })
   await import('./index')
   await waitForHeading('1 form left hanging')
-  let row = pressDone()
+  let row = press(label)
   // Saved right away, so closing the panel early doesn't undo it.
   expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'remove', url: form.url })
   storageChanged()
   await new Promise((resolve) => setTimeout(resolve))
   expect(row?.isConnected).toBe(true)
-  expect(row?.className).toBe('done')
+  expect(row?.className).toBe(ending)
 
-  tied()
+  ended()
   await waitForHeading('No forms left hanging')
   expect(row?.isConnected).toBe(false)
   expect(document.activeElement).toBe(document.querySelector('h1'))
@@ -280,7 +283,7 @@ test.each([
   sendMessage.mockImplementationOnce(answer)
   await import('./index')
   await waitForHeading('1 form left hanging')
-  let row = pressDone()
+  let row = press('Done')
   await vi.waitFor(() => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be taken off')
   })
