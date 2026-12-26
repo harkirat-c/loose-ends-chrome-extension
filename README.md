@@ -32,6 +32,8 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 `src/panel/view.ts` decides what the panel lists. A form you left is listed at once, and one still open in a tab after ten minutes without edits. The one you edited last comes first. `src/panel/render.ts` puts the list on screen, using page titles only as plain text.
 
+The panel updates while it is open, whenever saved data changes and every 30 seconds so the ages stay right. `src/panel/update.ts` changes what is already on screen instead of redrawing it, so keyboard focus stays where it was.
+
 Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stitch per filled field up to 12, then a loose end. A site always gets the same thread colour.
 
 `src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is never overwritten.
@@ -56,7 +58,6 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 
 ## Known limits
 - Submitting a form isn't noticed yet, so a finished form stays listed.
-- The panel shows the list as it was when you opened it. Reopen it to refresh.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
 - If you leave a form and come back, only the fields you edit after coming back are counted.
 - Only forms built with a `<form>` element are tracked, and not those inside iframes.

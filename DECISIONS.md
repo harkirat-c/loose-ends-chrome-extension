@@ -43,3 +43,5 @@
 **You decide when a damaged list is deleted.** Replacing it automatically was rejected because it would lose your forms without telling you. The panel asks first, and the service worker checks again that the list really is damaged before deleting it.
 
 **A failed save is noted in session storage.** Local storage was rejected because it may be the thing that is full. The note stays until a change is really saved, so closing the tab doesn't hide it.
+
+**Change the list in place when it updates.** Redrawing it each time was simpler, but it drops keyboard focus. A library such as lit-html was rejected because about 40 lines cover what the panel needs.

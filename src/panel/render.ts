@@ -18,9 +18,10 @@ export let unavailable: Problem = {
 export function renderProblem({ title, detail, fix }: Problem, onFix: () => void): Element[] {
   let button = document.createElement('button')
   button.type = 'button'
+  button.dataset.key = fix
   button.textContent = fix
   button.addEventListener('click', onFix)
-  return [text('h1', title), text('p', detail), button]
+  return [renderHeading(title), text('p', detail), button]
 }
 
 export function renderSaveFailed(): Element {
@@ -29,6 +30,7 @@ export function renderSaveFailed(): Element {
     'The last change couldn’t be saved, so this list may be out of date. It will be tried again the next time you edit a form.',
   )
   notice.className = 'notice'
+  notice.dataset.key = 'notice'
   return notice
 }
 
@@ -37,7 +39,14 @@ export function render(items: Item[]): Element[] {
   if (items.length === 0) return renderEmpty()
   let list = document.createElement('ul')
   list.append(...items.map(renderItem))
-  return [text('h1', headline(items.length)), list]
+  return [renderHeading(headline(items.length)), list]
+}
+
+function renderHeading(content: string): HTMLElement {
+  let heading = text('h1', content)
+  // Lets the panel move focus here when a button goes away. The Tab key still skips it.
+  heading.tabIndex = -1
+  return heading
 }
 
 function renderEmpty(): Element[] {
@@ -45,18 +54,19 @@ function renderEmpty(): Element[] {
   let { y, dashes } = seam
   drawing.append(svg('line', { x2: '100%', y1: y, y2: y, 'stroke-dasharray': dashes }))
   return [
-    text('h1', headline(0)),
+    renderHeading(headline(0)),
     drawing,
     text('p', 'Forms you start and leave unfinished show up here.'),
     text('p', `One that is still open in a tab shows up after ${idleMinutes} minutes without edits.`),
   ]
 }
 
-function renderItem({ title, site, filled, detail, isOpen }: Item): HTMLElement {
+function renderItem({ url, title, site, filled, detail, isOpen }: Item): HTMLElement {
   let heading = text('h2', title)
   // Lets the title's own language set its reading direction.
   heading.dir = 'auto'
   let row = document.createElement('li')
+  row.dataset.key = url
   row.append(renderThread(filled, site), heading, text('p', site), text('p', detail))
   if (isOpen) {
     let open = text('p', 'Still open in a tab')
