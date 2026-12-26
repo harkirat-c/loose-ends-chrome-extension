@@ -1,7 +1,6 @@
-/** How a form leaves the list: its loose end is tied in a knot, or snipped off. */
-export type Ending = 'done' | 'dismissed'
+import type { Ending } from '../shared/entries'
 
-/** Shows how a form's thread ends. Finishes once that has been seen, or at once if motion is off. */
+/** Ties a form's loose end in a knot if it is done, or snips it off if it is dismissed. Finishes once that has been seen, or at once if motion is off. */
 export async function playEnding(row: Element, ending: Ending): Promise<void> {
   row.classList.add(ending)
   let motions = row.getAnimations({ subtree: true })

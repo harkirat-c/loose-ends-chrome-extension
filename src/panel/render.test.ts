@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { render } from './render'
-import type { Item } from './view'
+import type { Item, Undo } from './view'
 
 function item(changes: Partial<Item> = {}): Item {
   return {
@@ -17,10 +17,11 @@ function item(changes: Partial<Item> = {}): Item {
 let jumpBack = vi.fn<(url: string) => void>()
 let done = vi.fn<(url: string, row: Element) => void>()
 let dismiss = vi.fn<(url: string, row: Element) => void>()
+let undo = vi.fn<() => void>()
 
-function show(items: Item[]) {
+function show(items: Item[], removed?: Undo) {
   let main = document.createElement('main')
-  main.append(...render(items, { jumpBack, done, dismiss }))
+  main.append(...render(items, removed, { jumpBack, done, dismiss, undo }))
   return main
 }
 
@@ -91,4 +92,22 @@ test.each([
   expect(button?.ariaLabel).toBe(spoken)
   button?.click()
   expect(action).toHaveBeenCalledExactlyOnceWith('https://club.example/', row)
+})
+
+test.each([
+  ['done', 'Done with <i>Join</i>'],
+  ['dismissed', 'Dismissed <i>Join</i>'],
+] as const)('a form that was %s can be brought back, even from an empty list', (as, words) => {
+  undo.mockClear()
+  let main = show([], { url: 'https://club.example/', title: '<i>Join</i>', as })
+  expect(main.querySelector('[role="status"]')?.textContent).toBe(words)
+  let button = main.querySelector('button')
+  expect(button?.textContent).toBe('Undo')
+  expect(button?.ariaLabel).toBe('Undo, bring back <i>Join</i>')
+  button?.click()
+  expect(undo).toHaveBeenCalledOnce()
+})
+
+test('nothing is offered to undo when nothing was taken off', () => {
+  expect(show([item()]).querySelector('.undo')).toBeNull()
 })

@@ -18,6 +18,8 @@
 
   background: var(--cloth);
   color: var(--ink);
+  /* Keeps a button reached by keyboard from hiding under the undo bar. */
+  scroll-padding-top: 4rem;
 }
 
 body {
@@ -38,6 +40,28 @@ h1 {
 
 h1 + p {
   margin-top: 0.5rem;
+}
+
+/* Stays in view while the list scrolls, since the form may have been far down. */
+.undo {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 1.25rem;
+  align-items: baseline;
+  /* Reaches both edges, so that threads don't show beside it. */
+  margin: 0.25rem calc(-1 * var(--edge)) 0;
+  padding: 0.625rem var(--edge);
+  background: var(--cloth);
+}
+
+.undo p {
+  overflow: hidden;
+  margin: 0;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Focus moves here after a button goes away, but the heading isn't something to press. */
@@ -176,9 +200,10 @@ button {
   cursor: pointer;
 }
 
-/* Quieter than the button that fixes a problem, because every form has one. */
-li button {
-  margin: 0.5rem 1.25rem 0 0;
+/* Quieter than the button that fixes a problem, because every form has some. */
+li button,
+.undo button {
+  margin: 0;
   padding: 0.25rem 0;
   background: none;
   color: var(--ink);
@@ -186,7 +211,12 @@ li button {
   text-underline-offset: 0.3em;
 }
 
-li button:hover {
+li button {
+  margin: 0.5rem 1.25rem 0 0;
+}
+
+li button:hover,
+.undo button:hover {
   text-decoration-style: solid;
 }
 

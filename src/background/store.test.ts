@@ -82,6 +82,8 @@ test.each([
   ['a link that is damaged', [{ ...a, url: 'https//a' }]],
   ['a link that is not a web page', [{ ...a, url: 'javascript:alert(1)' }]],
   ['an entry with a missing part', [{ ...a, title: undefined }]],
+  ['an entry removed in some unknown way', [{ ...a, removed: { as: 'sold', at: 1 } }]],
+  ['an entry removed at no time', [{ ...a, removed: { as: 'done' } }]],
 ])('unreadable data is reported and never overwritten: %s', async (_, entries) => {
   saved = { entries }
   await expect(readEntries()).rejects.toThrow('could not be read')
@@ -116,4 +118,14 @@ test('a list is not deleted just because storage did not answer', async () => {
 test('web pages are locked out of the saved list', async () => {
   await store.lockStorage()
   expect(setAccessLevel).toHaveBeenCalledWith({ accessLevel: 'TRUSTED_CONTEXTS' })
+})
+
+test('a removed form is deleted by the next change, whatever that is, once it can’t be undone', async () => {
+  saved = { entries: [{ ...a, removed: { as: 'done', at: Date.now() } }, b] }
+  expect(await store.updateEntries((entries) => entries)).toBe(false)
+  expect(await readEntries()).toHaveLength(2)
+
+  saved = { entries: [{ ...a, removed: { as: 'done', at: 1 } }, b] }
+  expect(await store.updateEntries((entries) => entries)).toBe(true)
+  expect(await readEntries()).toEqual([b])
 })

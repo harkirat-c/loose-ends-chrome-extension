@@ -51,3 +51,5 @@
 **The panel opens tabs itself.** Sending this through the service worker was rejected, because a new tab would open in whichever window was used last instead of the one the panel is in. It changes nothing in the list, so it doesn't need the save queue.
 
 **Animate the knot and the snip with CSS.** An animation library was rejected because every tail and the knot are drawn with the same number of curves, so CSS can turn one into the other. With reduced motion on, the form simply goes.
+
+**Mark a removed form instead of moving it.** Keeping a separate copy for undo was rejected, because it would miss tabs that close in the meantime and need two writes that could half fail. Deleting it exactly on time would need the `alarms` permission, so it goes with the first change after ten minutes instead.

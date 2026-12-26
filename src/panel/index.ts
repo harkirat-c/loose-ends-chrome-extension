@@ -1,7 +1,8 @@
+import type { Ending } from '../shared/entries'
 import type { Command } from '../shared/messages'
 import { DamagedListError, readEntries, readSaveFailed } from '../shared/storage'
 import { jumpBack } from './jump'
-import { playEnding, type Ending } from './motion'
+import { playEnding } from './motion'
 import {
   damaged,
   jumpFailed,
@@ -11,10 +12,11 @@ import {
   renderProblem,
   saveFailed,
   unavailable,
+  undoFailed,
   type Actions,
 } from './render'
 import { updateChildren } from './update'
-import { toItems } from './view'
+import { toItems, toUndo } from './view'
 
 // Often enough that "1 minute ago" and the ten minute wait stay about right.
 let refreshEvery = 30_000
@@ -28,6 +30,9 @@ let actions: Actions = {
   },
   dismiss: (url, row) => {
     remove(url, row, 'dismissed')
+  },
+  undo: () => {
+    attempt(send({ type: 'undo' }), undoFailed)
   },
 }
 
@@ -49,7 +54,8 @@ async function load() {
     // A newer load has started, and this one may hold an older list.
     if (thisLoad !== lastLoad) return
     let notices = [...(didSaveFail ? [saveFailed] : []), ...(failure ? [failure] : [])]
-    let list = render(toItems(entries, Date.now()), actions)
+    let now = Date.now()
+    let list = render(toItems(entries, now), toUndo(entries, now), actions)
     show([...notices.map(renderNotice), ...list])
   } catch (error) {
     if (thisLoad !== lastLoad) return
@@ -70,7 +76,7 @@ function show(contents: Element[]) {
 
 function remove(url: string, row: Element, ending: Ending) {
   motion = Promise.all([motion, playEnding(row, ending)])
-  attempt(send({ type: 'remove', url }), removeFailed)
+  attempt(send({ type: 'remove', url, as: ending }), removeFailed)
 }
 
 function attempt(action: Promise<void>, problem: string) {
@@ -105,5 +111,6 @@ function startAgain() {
 
 /** Gives keyboard and screen reader users a new place when the button they were on has done its job. */
 function focusHeading() {
-  document.querySelector('h1')?.focus()
+  // Scrolling there would lose the user's place in a long list.
+  document.querySelector('h1')?.focus({ preventScroll: true })
 }

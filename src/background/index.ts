@@ -1,4 +1,11 @@
-import { leaveAllTabs, leaveTab, recordEdit, removeEntry, type Entries } from '../shared/entries'
+import {
+  leaveAllTabs,
+  leaveTab,
+  recordEdit,
+  removeEntry,
+  undoRemoval,
+  type Entries,
+} from '../shared/entries'
 import { readCommand, readEdit, readLeave, type Command, type Sender } from '../shared/messages'
 import { setSaveFailed } from '../shared/storage'
 import { deleteDamagedList, lockStorage, updateEntries } from './store'
@@ -34,8 +41,9 @@ chrome.sidePanel
 
 function run(command: Command): Promise<boolean> {
   if (command.type === 'start-again') return deleteDamagedList()
-  let { url } = command
-  return updateEntries((entries) => removeEntry(entries, url))
+  if (command.type === 'undo') return updateEntries(undoRemoval)
+  let { url, as } = command
+  return updateEntries((entries) => removeEntry(entries, url, as, Date.now()))
 }
 
 function toChange(message: unknown, sender: Sender) {

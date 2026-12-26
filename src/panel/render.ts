@@ -1,5 +1,5 @@
 import { seam, toThread } from './thread'
-import { idleMinutes, type Item } from './view'
+import { idleMinutes, type Item, type Undo } from './view'
 
 export type Problem = { title: string; detail: string; fix: string }
 
@@ -7,6 +7,7 @@ export type Actions = {
   jumpBack: (url: string) => void
   done: (url: string, row: Element) => void
   dismiss: (url: string, row: Element) => void
+  undo: () => void
 }
 
 export let saveFailed =
@@ -15,6 +16,8 @@ export let saveFailed =
 export let jumpFailed = 'That form couldn’t be opened. Try again, or open the site yourself.'
 
 export let removeFailed = 'That form couldn’t be taken off the list. Try again.'
+
+export let undoFailed = 'That couldn’t be undone. Try again.'
 
 export let damaged: Problem = {
   title: 'Your list can’t be read',
@@ -42,11 +45,30 @@ export function renderNotice(words: string): Element {
 }
 
 /** Builds the list. Titles come from web pages, so they only ever go in as text. */
-export function render(items: Item[], actions: Actions): Element[] {
-  if (items.length === 0) return renderEmpty()
+export function render(items: Item[], undo: Undo | undefined, actions: Actions): Element[] {
+  return [
+    renderHeading(headline(items.length)),
+    ...(undo ? [renderUndo(undo, actions)] : []),
+    ...(items.length > 0 ? [renderList(items, actions)] : renderEmpty()),
+  ]
+}
+
+function renderUndo({ url, title, as }: Undo, actions: Actions): Element {
+  let words = text('p', as === 'done' ? `Done with ${title}` : `Dismissed ${title}`)
+  words.role = 'status'
+  let button = renderButton('Undo', actions.undo)
+  button.ariaLabel = `Undo, bring back ${title}`
+  let bar = document.createElement('div')
+  bar.className = 'undo'
+  bar.dataset.key = `${as} ${url}`
+  bar.append(words, button)
+  return bar
+}
+
+function renderList(items: Item[], actions: Actions): Element {
   let list = document.createElement('ul')
   list.append(...items.map((item) => renderItem(item, actions)))
-  return [renderHeading(headline(items.length)), list]
+  return list
 }
 
 function renderHeading(content: string): HTMLElement {
@@ -61,7 +83,6 @@ function renderEmpty(): Element[] {
   let { y, dashes } = seam
   drawing.append(svg('line', { x2: '100%', y1: y, y2: y, 'stroke-dasharray': dashes }))
   return [
-    renderHeading(headline(0)),
     drawing,
     text('p', 'Forms you start and leave unfinished show up here.'),
     text('p', `One that is still open in a tab shows up after ${idleMinutes} minutes without edits.`),

@@ -9,7 +9,17 @@ export type Entry = {
   editedAt: number
   /** Tabs the form is still open in. Empty means the user has left it. */
   tabs: readonly number[]
+  /** Set once it is off the list. It is kept for a short while so that can be undone. */
+  removed?: { as: Ending; at: number } | undefined
 }
+
+/** How a form leaves the list: the user finished it, or doesn't want to. */
+export type Ending = (typeof endings)[number]
+
+export let endings = ['done', 'dismissed'] as const
+
+// Long enough to notice a mistake, short enough not to hold on to a form nobody wants listed.
+export let undoMinutes = 10
 
 export type Entries = readonly Entry[]
 
@@ -48,9 +58,26 @@ export function leaveTab(entries: Entries, tab: number): Entries {
   return entries.map((entry) => ({ ...entry, tabs: entry.tabs.filter((open) => open !== tab) }))
 }
 
-export function removeEntry(entries: Entries, url: string): Entries {
-  if (!entries.some((entry) => entry.url === url)) return entries
-  return entries.filter((entry) => entry.url !== url)
+/** Takes a form off the list. Only the latest can be undone, so any earlier one is deleted. */
+export function removeEntry(entries: Entries, url: string, as: Ending, at: number): Entries {
+  let listed = entries.filter((entry) => !entry.removed)
+  if (!listed.some((entry) => entry.url === url)) return entries
+  return listed.map((entry) => (entry.url === url ? { ...entry, removed: { as, at } } : entry))
+}
+
+export function undoRemoval(entries: Entries): Entries {
+  if (!entries.some((entry) => entry.removed)) return entries
+  return entries.map((entry) => ({ ...entry, removed: undefined }))
+}
+
+export function canUndo({ removed }: Entry, now: number): boolean {
+  return removed !== undefined && now - removed.at < undoMinutes * 60_000
+}
+
+/** Deletes a form for good once it is too late to undo. */
+export function forgetRemoved(entries: Entries, now: number): Entries {
+  let kept = entries.filter((entry) => !entry.removed || canUndo(entry, now))
+  return kept.length === entries.length ? entries : kept
 }
 
 /** Tab IDs mean nothing after the browser restarts. */
@@ -73,6 +100,17 @@ function isEntry(value: unknown): value is Entry {
     typeof entry.title === 'string' &&
     [entry.filled, entry.startedAt, entry.editedAt].every(Number.isFinite) &&
     Array.isArray(entry.tabs) &&
-    entry.tabs.every(Number.isInteger)
+    entry.tabs.every(Number.isInteger) &&
+    (entry.removed === undefined || isRemoval(entry.removed))
   )
+}
+
+function isRemoval(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  let { as, at } = value as { as?: unknown; at?: unknown }
+  return isEnding(as) && Number.isFinite(at)
+}
+
+export function isEnding(value: unknown): value is Ending {
+  return endings.some((ending) => ending === value)
 }

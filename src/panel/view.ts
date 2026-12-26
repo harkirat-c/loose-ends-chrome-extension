@@ -1,4 +1,4 @@
-import type { Entries, Entry } from '../shared/entries'
+import { canUndo, type Ending, type Entries, type Entry } from '../shared/entries'
 import { siteOf } from '../shared/url'
 import { ago } from './time'
 
@@ -12,22 +12,36 @@ export type Item = {
   isOpen: boolean
 }
 
+/** The form that was just taken off the list and can still be brought back. */
+export type Undo = { url: string; title: string; as: Ending }
+
 // Until then, a form in an open tab is probably still being filled in.
 export let idleMinutes = 10
 
 export function toItems(entries: Entries, now: number): Item[] {
   return entries
+    .filter(({ removed }) => !removed)
     .filter(({ tabs, editedAt }) => tabs.length === 0 || now - editedAt >= idleMinutes * 60_000)
     .toSorted((a, b) => b.editedAt - a.editedAt)
     .map((entry) => toItem(entry, now))
 }
 
-function toItem({ url, title, filled, editedAt, tabs }: Entry, now: number): Item {
-  let site = siteOf(url)
+export function toUndo(entries: Entries, now: number): Undo | undefined {
+  let entry = entries.find((entry) => canUndo(entry, now))
+  if (!entry?.removed) return undefined
+  return { url: entry.url, title: titleOf(entry), as: entry.removed.as }
+}
+
+function titleOf({ title, url }: Entry): string {
+  return title || siteOf(url)
+}
+
+function toItem(entry: Entry, now: number): Item {
+  let { url, filled, editedAt, tabs } = entry
   return {
     url,
-    title: title || site,
-    site,
+    title: titleOf(entry),
+    site: siteOf(url),
     filled,
     // A form is only saved with two or more fields, so this is always plural.
     detail: `${filled} fields filled, ${ago(now - editedAt)}`,

@@ -262,7 +262,7 @@ test.each([
   await waitForHeading('1 form left hanging')
   let row = press(label)
   // Saved right away, so closing the panel early doesn't undo it.
-  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'remove', url: form.url })
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'remove', url: form.url, as: ending })
   storageChanged()
   await new Promise((resolve) => setTimeout(resolve))
   expect(row?.isConnected).toBe(true)
@@ -290,4 +290,42 @@ test.each([
   expect(row?.isConnected).toBe(true)
   expect(row?.classList).not.toContain('done')
   expect(report).toHaveBeenCalledOnce()
+})
+
+test('undo is still offered when the panel is opened again, and brings the form back', async () => {
+  let removed = { as: 'dismissed', at: Date.now() }
+  get.mockResolvedValueOnce({ entries: [{ ...form, removed }] }).mockResolvedValue({ entries: [form] })
+  await import('./index')
+  let button = await waitForHeading('No forms left hanging')
+  expect(button?.textContent).toBe('Undo')
+  button?.focus()
+  button?.click()
+  await waitForHeading('1 form left hanging')
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'undo' })
+  expect(document.querySelector('.undo')).toBeNull()
+  expect(document.activeElement).toBe(document.querySelector('h1'))
+})
+
+test('says when undoing fails, and still offers it', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  get.mockResolvedValue({ entries: [{ ...form, removed: { as: 'done', at: Date.now() } }] })
+  sendMessage.mockResolvedValue(false)
+  await import('./index')
+  let button = await waitForHeading('No forms left hanging')
+  button?.click()
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be undone')
+  })
+  expect(button?.isConnected).toBe(true)
+})
+
+test('moving focus to the heading does not scroll a long list back to the top', async () => {
+  get.mockResolvedValueOnce({ entries: [form] }).mockResolvedValue({ entries: [] })
+  await import('./index')
+  await waitForHeading('1 form left hanging')
+  let focus = vi.spyOn(HTMLElement.prototype, 'focus')
+  press('Done')
+  focus.mockClear()
+  await waitForHeading('No forms left hanging')
+  expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
 })

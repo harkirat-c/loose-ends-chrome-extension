@@ -1,4 +1,4 @@
-import type { Edit } from './entries'
+import { isEnding, type Edit, type Ending } from './entries'
 import { cleanUrl } from './url'
 
 /** What a content script sends when a form is edited. It never includes what was typed. */
@@ -12,8 +12,11 @@ export type EditMessage = {
 /** What a content script sends when its page goes away. */
 export type LeaveMessage = { type: 'leave' }
 
-/** What the panel can ask for: replace a damaged list, or take one form off the list. */
-export type Command = { type: 'start-again' } | { type: 'remove'; url: string }
+/** What the panel can ask for: replace a damaged list, take a form off the list, or undo that. */
+export type Command =
+  | { type: 'start-again' }
+  | { type: 'remove'; url: string; as: Ending }
+  | { type: 'undo' }
 
 /** The sender details that Chrome fills in, so a page can't fake them. */
 export type Sender = {
@@ -53,13 +56,13 @@ export function readCommand(
   extensionId: string,
 ): Command | undefined {
   if (sender.origin !== `chrome-extension://${extensionId}`) return undefined
-  let { type, url } = partsOf(message)
-  if (type === 'start-again') return { type }
-  if (type === 'remove' && typeof url === 'string') return { type, url }
+  let { type, url, as } = partsOf(message)
+  if (type === 'start-again' || type === 'undo') return { type }
+  if (type === 'remove' && typeof url === 'string' && isEnding(as)) return { type, url, as }
   return undefined
 }
 
-function partsOf(message: unknown): Partial<Record<keyof EditMessage, unknown>> {
+function partsOf(message: unknown): Partial<Record<keyof EditMessage | 'as', unknown>> {
   return typeof message === 'object' && message !== null ? message : {}
 }
 

@@ -1,5 +1,16 @@
 import { expect, test } from 'vitest'
-import { leaveAllTabs, leaveTab, recordEdit, removeEntry, type Edit, type Entry } from './entries'
+import {
+  canUndo,
+  forgetRemoved,
+  leaveAllTabs,
+  leaveTab,
+  recordEdit,
+  removeEntry,
+  undoMinutes,
+  undoRemoval,
+  type Edit,
+  type Entry,
+} from './entries'
 
 let url = 'https://example.com/apply'
 
@@ -96,21 +107,59 @@ test('nothing to change gives back the same list, so it need not be saved', () =
   expect(leaveAllTabs(entries)).toBe(entries)
 })
 
-test('one form can be taken off the list, open or not', () => {
-  let left = entry({ url: 'https://example.com/left', tabs: [] })
-  expect(removeEntry([entry(), left], url)).toEqual([left])
-  expect(removeEntry([entry(), left], left.url)).toEqual([entry()])
+let other = 'https://example.com/other'
+let undoFor = undoMinutes * 60_000
+
+test('a form taken off the list is kept, marked with how and when', () => {
+  let left = entry({ url: other, tabs: [] })
+  expect(removeEntry([entry(), left], url, 'done', 5000)).toEqual([
+    entry({ removed: { as: 'done', at: 5000 } }),
+    left,
+  ])
+})
+
+test('only the latest form taken off is kept', () => {
+  let entries = removeEntry([entry(), entry({ url: other })], url, 'done', 5000)
+  expect(removeEntry(entries, other, 'dismissed', 6000)).toEqual([
+    entry({ url: other, removed: { as: 'dismissed', at: 6000 } }),
+  ])
 })
 
 test('taking off a form that has already gone changes nothing', () => {
   let entries = [entry()]
-  expect(removeEntry(entries, 'https://example.com/other')).toBe(entries)
+  expect(removeEntry(entries, other, 'done', 5000)).toBe(entries)
+  let removed = removeEntry(entries, url, 'done', 5000)
+  expect(removeEntry(removed, url, 'dismissed', 6000)).toBe(removed)
+})
+
+test('undoing puts the form back as it was', () => {
+  let entries = [entry(), entry({ url: other })]
+  expect(undoRemoval(removeEntry(entries, url, 'done', 5000))).toEqual(entries)
+  expect(undoRemoval(entries)).toBe(entries)
+})
+
+test('a tab closed in the meantime is not listed as open after undoing', () => {
+  let entries = leaveTab(removeEntry([entry()], url, 'done', 5000), 1)
+  expect(undoRemoval(entries)).toEqual([entry({ tabs: [] })])
 })
 
 test('typing again brings back a form that was taken off', () => {
-  let entries = removeEntry([entry()], url)
-  expect(leaveTab(entries, 1)).toBe(entries)
-  expect(recordEdit(entries, edit({ at: 5000 }))).toEqual([
-    entry({ startedAt: 5000, editedAt: 5000 }),
-  ])
+  let entries = removeEntry([entry()], url, 'dismissed', 5000)
+  let [back] = recordEdit(entries, edit({ at: 6000 }))
+  expect(back).toEqual(entry({ editedAt: 6000 }))
+  expect(back?.removed).toBeUndefined()
+})
+
+test('a form taken off is deleted for good once it is too late to undo', () => {
+  let entries = removeEntry([entry(), entry({ url: other })], url, 'done', 5000)
+  let [removed = entry()] = entries
+  let end = 5000 + undoFor
+  expect(canUndo(removed, end - 1)).toBe(true)
+  expect(forgetRemoved(entries, end - 1)).toBe(entries)
+  expect(canUndo(removed, end)).toBe(false)
+  expect(forgetRemoved(entries, end)).toEqual([entry({ url: other })])
+})
+
+test('a form still on the list has nothing to undo', () => {
+  expect(canUndo(entry(), 1000)).toBe(false)
 })

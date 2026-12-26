@@ -1,4 +1,4 @@
-import type { Entries } from '../shared/entries'
+import { forgetRemoved, type Entries } from '../shared/entries'
 import { DamagedListError, entriesKey, readEntries } from '../shared/storage'
 
 // Changes run one at a time, so two quick ones can't both start from the same old list.
@@ -8,7 +8,8 @@ let queue: Promise<unknown> = Promise.resolve()
 export function updateEntries(change: (entries: Entries) => Entries): Promise<boolean> {
   return enqueue(async () => {
     let entries = await readEntries()
-    let changed = change(entries)
+    // Forgetting comes first, so nothing can be undone too late.
+    let changed = change(forgetRemoved(entries, Date.now()))
     if (changed === entries) return false
     await chrome.storage.local.set({ [entriesKey]: changed })
     return true

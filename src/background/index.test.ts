@@ -170,16 +170,29 @@ test('a web page cannot replace the list', async () => {
   expect(saved).toEqual({ entries: 'oops' })
 })
 
-test('the panel can take a form off the list, and only that one', async () => {
+test('the panel can take a form off the list and put it back', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1000)
   await import('./index')
   send(message, sender)
-  let other = 'https://example.com/other'
-  send({ ...message, url: other }, { ...sender, tab: { id: 8 } } as typeof sender)
-  let { answer } = send({ type: 'remove', url: message.url }, panel)
+  let other = { ...message, url: 'https://example.com/other' }
+  send(other, { ...sender, tab: { id: 8 } } as typeof sender)
+  let removal = send({ type: 'remove', url: message.url, as: 'done' }, panel)
   await vi.waitFor(() => {
-    expect(answer).toHaveBeenCalledWith(true)
+    expect(removal.answer).toHaveBeenCalledWith(true)
   })
-  expect(saved.entries).toEqual([expect.objectContaining({ url: other })])
+  expect(saved.entries).toEqual([
+    expect.objectContaining({ url: message.url, removed: { as: 'done', at: 1000 } }),
+    expect.not.objectContaining({ removed: expect.anything() as unknown }),
+  ])
+
+  let undoing = send({ type: 'undo' }, panel)
+  await vi.waitFor(() => {
+    expect(undoing.answer).toHaveBeenCalledWith(true)
+  })
+  expect(saved.entries).toEqual([
+    expect.objectContaining({ url: message.url, removed: undefined }),
+    expect.objectContaining({ url: other.url }),
+  ])
 })
 
 test('the panel is told when a form could not be taken off the list', async () => {
@@ -190,7 +203,7 @@ test('the panel is told when a form could not be taken off the list', async () =
     expect(saved.entries).toHaveLength(1)
   })
   set.mockRejectedValueOnce(new Error('storage is not working'))
-  let { answer } = send({ type: 'remove', url: message.url }, panel)
+  let { answer } = send({ type: 'remove', url: message.url, as: 'done' }, panel)
   await vi.waitFor(() => {
     expect(answer).toHaveBeenCalledWith(false)
   })
@@ -203,7 +216,7 @@ test('a web page cannot take its own form off the list', async () => {
   let report = vi.spyOn(console, 'error').mockReturnValue()
   await import('./index')
   send(message, sender)
-  expect(send({ type: 'remove', url: message.url }, sender).answersLater).toBe(false)
+  expect(send({ type: 'remove', url: message.url, as: 'done' }, sender).answersLater).toBe(false)
   expect(report).toHaveBeenCalledOnce()
   // Answered only after the changes before it, so a removal would have happened by then.
   let { answer } = send({ type: 'start-again' }, panel)

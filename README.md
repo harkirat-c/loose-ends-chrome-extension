@@ -2,7 +2,7 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. You can mark a form done or dismiss it, but not undo that yet.
+**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. You can mark a form done or dismiss it, and undo that.
 
 ## Setup
 Needs Node 24 or newer and Chrome 140 or newer.
@@ -38,6 +38,8 @@ The panel updates while it is open, whenever saved data changes and every 30 sec
 
 **Done** and **Dismiss** both take a form off the list. Done is for one you finished, and pulls its loose thread into a knot. Dismiss is for one you don't want to finish, and snips the thread off (`src/panel/motion.ts`). The change is saved straight away, so closing the panel early doesn't lose it. Typing in the form again lists it again.
 
+**Undo** brings back the last form you took off, for ten minutes, even if you close the panel in between. Until then the form stays in the saved list, marked as removed.
+
 Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stitch per filled field up to 12, then a loose end. A site always gets the same thread colour.
 
 `src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is never overwritten.
@@ -48,6 +50,8 @@ When something goes wrong, the panel says so. If the saved list is damaged, it o
 
 ## Privacy
 For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. This stays in Chrome's local storage on your device. It also notes whether the last save failed, which Chrome forgets when it closes.
+
+A form you mark done or dismiss can be undone for ten minutes. After that it is deleted the next time you edit a form, close a tab, take off another form or start Chrome.
 
 It never saves or logs what you type, and it makes no network requests. Chrome cannot enable it in incognito.
 
