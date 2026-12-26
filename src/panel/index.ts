@@ -1,6 +1,15 @@
 import type { Command } from '../shared/messages'
 import { DamagedListError, readEntries, readSaveFailed } from '../shared/storage'
-import { damaged, render, renderProblem, renderSaveFailed, unavailable } from './render'
+import { jumpBack } from './jump'
+import {
+  damaged,
+  jumpFailed,
+  render,
+  renderNotice,
+  renderProblem,
+  saveFailed,
+  unavailable,
+} from './render'
 import { updateChildren } from './update'
 import { toItems } from './view'
 
@@ -8,6 +17,7 @@ import { toItems } from './view'
 let refreshEvery = 30_000
 
 let lastLoad = 0
+let didJumpFail = false
 
 chrome.storage.onChanged.addListener(() => void load())
 setInterval(() => void load(), refreshEvery)
@@ -16,11 +26,12 @@ void load()
 async function load() {
   let thisLoad = ++lastLoad
   try {
-    let [entries, saveFailed] = await Promise.all([readEntries(), readSaveFailed()])
+    let [entries, didSaveFail] = await Promise.all([readEntries(), readSaveFailed()])
     // A newer load has started, and this one may hold an older list.
     if (thisLoad !== lastLoad) return
-    let list = render(toItems(entries, Date.now()))
-    show(saveFailed ? [renderSaveFailed(), ...list] : list)
+    let notices = [...(didSaveFail ? [saveFailed] : []), ...(didJumpFail ? [jumpFailed] : [])]
+    let list = render(toItems(entries, Date.now()), { jumpBack: jump })
+    show([...notices.map(renderNotice), ...list])
   } catch (error) {
     if (thisLoad !== lastLoad) return
     console.error('Could not show the list', error)
@@ -36,6 +47,18 @@ function show(contents: Element[]) {
   updateChildren(main, contents)
   main.ariaBusy = 'false'
   if (focused && !focused.isConnected) focusHeading()
+}
+
+function jump(url: string) {
+  jumpBack(url)
+    .then(
+      () => (didJumpFail = false),
+      (error: unknown) => {
+        console.error('Could not open the form', error)
+        didJumpFail = true
+      },
+    )
+    .finally(() => void load())
 }
 
 function retry() {

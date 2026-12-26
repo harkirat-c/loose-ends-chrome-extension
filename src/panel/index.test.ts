@@ -4,6 +4,7 @@ import html from './index.html?raw'
 let get = vi.fn<() => Promise<{ entries?: unknown }>>()
 let getSession = vi.fn<() => Promise<{ saveFailed?: boolean }>>()
 let sendMessage = vi.fn<(message: unknown) => Promise<boolean>>()
+let createTab = vi.fn<(options: { url: string }) => Promise<void>>()
 let storageChanged: () => void
 
 beforeEach(() => {
@@ -12,8 +13,10 @@ beforeEach(() => {
   get.mockReset()
   getSession.mockReset().mockResolvedValue({})
   sendMessage.mockReset().mockResolvedValue(true)
+  createTab.mockReset().mockResolvedValue()
   vi.stubGlobal('chrome', {
     runtime: { sendMessage },
+    tabs: { create: createTab },
     storage: {
       local: { get },
       session: { get: getSession },
@@ -203,4 +206,35 @@ test('a new problem gets its own button', async () => {
   button?.click()
   expect(button?.textContent).toBe('Try again')
   expect(sendMessage).not.toHaveBeenCalled()
+})
+
+test('jumping back opens the form and keeps focus on its button', async () => {
+  get.mockResolvedValue({ entries: [form] })
+  await import('./index')
+  let button = await waitForHeading('1 form left hanging')
+  button?.focus()
+  button?.click()
+  await vi.waitFor(() => {
+    expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: form.url })
+  })
+  expect(document.activeElement).toBe(button)
+  expect(document.querySelector('.notice')).toBeNull()
+})
+
+test('says when a form can’t be opened, until one can', async () => {
+  let report = vi.spyOn(console, 'error').mockReturnValue()
+  get.mockResolvedValue({ entries: [form] })
+  createTab.mockRejectedValueOnce(new Error('no window'))
+  await import('./index')
+  let button = await waitForHeading('1 form left hanging')
+  button?.click()
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be opened')
+  })
+  expect(report).toHaveBeenCalledOnce()
+
+  button?.click()
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
 })

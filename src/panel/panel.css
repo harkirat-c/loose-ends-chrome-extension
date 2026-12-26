@@ -138,6 +138,20 @@ button {
   cursor: pointer;
 }
 
+/* Quieter than the button that fixes a problem, because every form has one. */
+li button {
+  margin-top: 0.5rem;
+  padding: 0.25rem 0;
+  background: none;
+  color: var(--ink);
+  text-decoration: underline dashed 2px;
+  text-underline-offset: 0.3em;
+}
+
+li button:hover {
+  text-decoration-style: solid;
+}
+
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;

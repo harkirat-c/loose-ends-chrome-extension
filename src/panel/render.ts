@@ -3,6 +3,13 @@ import { idleMinutes, type Item } from './view'
 
 export type Problem = { title: string; detail: string; fix: string }
 
+export type Actions = { jumpBack: (url: string) => void }
+
+export let saveFailed =
+  'The last change couldn’t be saved, so this list may be out of date. It will be tried again the next time you edit a form.'
+
+export let jumpFailed = 'That form couldn’t be opened. Try again, or open the site yourself.'
+
 export let damaged: Problem = {
   title: 'Your list can’t be read',
   detail: 'The saved data is damaged, so new forms can’t be saved either.',
@@ -16,29 +23,23 @@ export let unavailable: Problem = {
 }
 
 export function renderProblem({ title, detail, fix }: Problem, onFix: () => void): Element[] {
-  let button = document.createElement('button')
-  button.type = 'button'
-  button.dataset.key = fix
-  button.textContent = fix
-  button.addEventListener('click', onFix)
-  return [renderHeading(title), text('p', detail), button]
+  return [renderHeading(title), text('p', detail), renderButton(fix, onFix)]
 }
 
-export function renderSaveFailed(): Element {
-  let notice = text(
-    'p',
-    'The last change couldn’t be saved, so this list may be out of date. It will be tried again the next time you edit a form.',
-  )
+export function renderNotice(words: string): Element {
+  let notice = text('p', words)
   notice.className = 'notice'
-  notice.dataset.key = 'notice'
+  notice.dataset.key = words
+  // Read out by screen readers as soon as it appears.
+  notice.role = 'alert'
   return notice
 }
 
 /** Builds the list. Titles come from web pages, so they only ever go in as text. */
-export function render(items: Item[]): Element[] {
+export function render(items: Item[], actions: Actions): Element[] {
   if (items.length === 0) return renderEmpty()
   let list = document.createElement('ul')
-  list.append(...items.map(renderItem))
+  list.append(...items.map((item) => renderItem(item, actions)))
   return [renderHeading(headline(items.length)), list]
 }
 
@@ -61,7 +62,8 @@ function renderEmpty(): Element[] {
   ]
 }
 
-function renderItem({ url, title, site, filled, detail, isOpen }: Item): HTMLElement {
+function renderItem(item: Item, { jumpBack }: Actions): HTMLElement {
+  let { url, title, site, filled, detail, isOpen } = item
   let heading = text('h2', title)
   // Lets the title's own language set its reading direction.
   heading.dir = 'auto'
@@ -73,7 +75,22 @@ function renderItem({ url, title, site, filled, detail, isOpen }: Item): HTMLEle
     open.className = 'open'
     row.append(open)
   }
+  let jump = renderButton('Jump back', () => {
+    jumpBack(url)
+  })
+  // Tells the buttons apart when they are read out without the rest of the row.
+  jump.ariaLabel = `Jump back to ${title}`
+  row.append(jump)
   return row
+}
+
+function renderButton(label: string, act: () => void): HTMLElement {
+  let button = document.createElement('button')
+  button.type = 'button'
+  button.dataset.key = label
+  button.textContent = label
+  button.addEventListener('click', act)
+  return button
 }
 
 function renderThread(filled: number, site: string): SVGElement {

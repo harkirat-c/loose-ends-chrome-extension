@@ -2,7 +2,7 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: in progress.** It notices forms you start and lists them in the side panel. You can't act on the list or mark a form done yet.
+**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. You can't mark a form done or take it off the list yet.
 
 ## Setup
 Needs Node 24 or newer and Chrome 140 or newer.
@@ -33,6 +33,8 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 `src/panel/view.ts` decides what the panel lists. A form you left is listed at once, and one still open in a tab after ten minutes without edits. The one you edited last comes first. `src/panel/render.ts` puts the list on screen, using page titles only as plain text.
 
 The panel updates while it is open, whenever saved data changes and every 30 seconds so the ages stay right. `src/panel/update.ts` changes what is already on screen instead of redrawing it, so keyboard focus stays where it was.
+
+**Jump back** (`src/panel/jump.ts`) switches to the tab a form is still open in, with what you typed still there. If you closed it, the page opens in a new tab, and you start again because what you type is never saved.
 
 Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stitch per filled field up to 12, then a loose end. A site always gets the same thread colour.
 
@@ -68,3 +70,4 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 - A page that needs a query the cleaner doesn't recognise will reopen without it, which may be the wrong place.
 - The path is kept whole, so personal info a site puts there, such as `/users/jane`, would be saved.
 - Two forms on the same page share one entry.
+- If Chrome reopens your tabs after a restart, jumping back opens another tab until you edit the form again.

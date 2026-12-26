@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { render } from './render'
 import type { Item } from './view'
 
@@ -14,9 +14,11 @@ function item(changes: Partial<Item> = {}): Item {
   }
 }
 
+let jumpBack = vi.fn<(url: string) => void>()
+
 function show(items: Item[]) {
   let main = document.createElement('main')
-  main.append(...render(items))
+  main.append(...render(items, { jumpBack }))
   return main
 }
 
@@ -65,4 +67,13 @@ test('an empty list explains what will show up, under a finished seam', () => {
 
 test('the explanation goes away once there is something to list', () => {
   expect(show([item()]).textContent).not.toContain('leave unfinished')
+})
+
+test('each form has its own button to jump back to it', () => {
+  let main = show([item(), item({ url: 'https://club.example/', title: 'Join <b>us</b>' })])
+  let button = main.querySelectorAll('button')[1]
+  expect(button?.textContent).toBe('Jump back')
+  expect(button?.ariaLabel).toBe('Jump back to Join <b>us</b>')
+  button?.click()
+  expect(jumpBack).toHaveBeenCalledExactlyOnceWith('https://club.example/')
 })
