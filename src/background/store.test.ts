@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { Entry } from '../shared/entries'
-import { readEntries } from '../shared/storage'
+import type { Entries, Entry } from '../shared/entries'
+import { readEntries, readSaved } from '../shared/storage'
 
 let saved: Record<string, unknown>
 let get = vi.fn<(key: string) => Promise<Record<string, unknown>>>()
@@ -15,6 +15,10 @@ function entry(url: string): Entry {
 
 let a = entry('https://a.example/')
 let b = entry('https://b.example/')
+
+function updateEntries(change: (entries: Entries) => Entries) {
+  return store.updateSaved(({ entries, muted }) => ({ entries: change(entries), muted }))
+}
 
 beforeEach(async () => {
   saved = {}
@@ -41,35 +45,35 @@ test('starts with an empty list', async () => {
 })
 
 test('saves a change', async () => {
-  await store.updateEntries((entries) => [...entries, a])
+  await updateEntries((entries) => [...entries, a])
   expect(await readEntries()).toEqual([a])
 })
 
 test('two quick changes are both kept', async () => {
   await Promise.all([
-    store.updateEntries((entries) => [...entries, a]),
-    store.updateEntries((entries) => [...entries, b]),
+    updateEntries((entries) => [...entries, a]),
+    updateEntries((entries) => [...entries, b]),
   ])
   expect(await readEntries()).toEqual([a, b])
 })
 
 test('the list survives Chrome stopping the service worker', async () => {
-  await store.updateEntries(() => [a])
+  await updateEntries(() => [a])
   vi.resetModules()
-  let restarted = await import('./store')
-  await restarted.updateEntries((entries) => [...entries, b])
+  store = await import('./store')
+  await updateEntries((entries) => [...entries, b])
   expect(await readEntries()).toEqual([a, b])
 })
 
 test('a change that does nothing is not saved', async () => {
-  await store.updateEntries((entries) => entries)
+  await updateEntries((entries) => entries)
   expect(set).not.toHaveBeenCalled()
 })
 
 test('a failed save is reported and does not block the next one', async () => {
   set.mockRejectedValueOnce(new Error('storage is full'))
-  let failed = store.updateEntries(() => [a])
-  let next = store.updateEntries((entries) => [...entries, b])
+  let failed = updateEntries(() => [a])
+  let next = updateEntries((entries) => [...entries, b])
   await expect(failed).rejects.toThrow('storage is full')
   await next
   expect(await readEntries()).toEqual([b])
@@ -87,14 +91,14 @@ test.each([
 ])('unreadable data is reported and never overwritten: %s', async (_, entries) => {
   saved = { entries }
   await expect(readEntries()).rejects.toThrow('could not be read')
-  await expect(store.updateEntries(() => [a])).rejects.toThrow('could not be read')
+  await expect(updateEntries(() => [a])).rejects.toThrow('could not be read')
   expect(saved).toEqual({ entries })
 })
 
 test('a damaged list can be deleted to start again', async () => {
   saved = { entries: 'oops' }
   await store.deleteDamagedList()
-  await store.updateEntries((entries) => [...entries, a])
+  await updateEntries((entries) => [...entries, a])
   expect(await readEntries()).toEqual([a])
 })
 
@@ -102,7 +106,7 @@ test('asking twice does not delete the new list', async () => {
   saved = { entries: 'oops' }
   await Promise.all([
     store.deleteDamagedList(),
-    store.updateEntries((entries) => [...entries, a]),
+    updateEntries((entries) => [...entries, a]),
     store.deleteDamagedList(),
   ])
   expect(await readEntries()).toEqual([a])
@@ -122,10 +126,30 @@ test('web pages are locked out of the saved list', async () => {
 
 test('a removed form is deleted by the next change, whatever that is, once it can’t be undone', async () => {
   saved = { entries: [{ ...a, removed: { as: 'done', at: Date.now() } }, b] }
-  expect(await store.updateEntries((entries) => entries)).toBe(false)
+  expect(await updateEntries((entries) => entries)).toBe(false)
   expect(await readEntries()).toHaveLength(2)
 
   saved = { entries: [{ ...a, removed: { as: 'done', at: 1 } }, b] }
-  expect(await store.updateEntries((entries) => entries)).toBe(true)
+  expect(await updateEntries((entries) => entries)).toBe(true)
   expect(await readEntries()).toEqual([b])
+})
+
+test('muted sites are saved together with the list', async () => {
+  await store.updateSaved(() => ({ entries: [a], muted: ['b.example'] }))
+  expect(await readSaved()).toEqual({ entries: [a], muted: ['b.example'] })
+  expect(set).toHaveBeenCalledOnce()
+})
+
+test('damaged muted sites are deleted without touching a good list', async () => {
+  saved = { entries: [a], muted: 'oops' }
+  await expect(readSaved()).rejects.toThrow('could not be read')
+  await expect(updateEntries(() => [])).rejects.toThrow('could not be read')
+  expect(await store.deleteDamagedList()).toBe(true)
+  expect(await readSaved()).toEqual({ entries: [a], muted: [] })
+})
+
+test('a damaged list is deleted without forgetting muted sites', async () => {
+  saved = { entries: 'oops', muted: ['b.example'] }
+  await store.deleteDamagedList()
+  expect(await readSaved()).toEqual({ entries: [], muted: ['b.example'] })
 })

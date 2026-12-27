@@ -126,7 +126,8 @@ p {
 }
 
 .done,
-.dismissed {
+.dismissed,
+.muted {
   opacity: 0;
   pointer-events: none;
 }
@@ -144,10 +145,16 @@ p {
   opacity: 0;
 }
 
-/* The thread is tied or snipped first, then the form fades. */
+/* The whole thread is pulled back out of the cloth. */
+.muted .thread {
+  transform: translateX(-100%);
+}
+
+/* The thread is tied, snipped or pulled out first, then the form fades. */
 @media (prefers-reduced-motion: no-preference) {
   .done,
-  .dismissed {
+  .dismissed,
+  .muted {
     transition: opacity 200ms 550ms;
   }
 
@@ -160,6 +167,10 @@ p {
     transition:
       transform 500ms cubic-bezier(0.5, 0, 0.9, 0.6),
       opacity 200ms 300ms;
+  }
+
+  .muted .thread {
+    transition: transform 500ms cubic-bezier(0.5, 0, 0.9, 0.6);
   }
 }
 
@@ -213,6 +224,17 @@ li button,
 
 li button {
   margin: 0.5rem 1.25rem 0 0;
+}
+
+/* Jumping back is what the list is for, so the ways to clear a form stay in the background. */
+li button + button {
+  color: var(--faded);
+  font-weight: 400;
+  text-decoration-thickness: 1px;
+}
+
+li button + button:hover {
+  color: var(--ink);
 }
 
 li button:hover,

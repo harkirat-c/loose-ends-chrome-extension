@@ -17,11 +17,12 @@ function item(changes: Partial<Item> = {}): Item {
 let jumpBack = vi.fn<(url: string) => void>()
 let done = vi.fn<(url: string, row: Element) => void>()
 let dismiss = vi.fn<(url: string, row: Element) => void>()
+let mute = vi.fn<(url: string) => void>()
 let undo = vi.fn<() => void>()
 
 function show(items: Item[], removed?: Undo) {
   let main = document.createElement('main')
-  main.append(...render(items, removed, { jumpBack, done, dismiss, undo }))
+  main.append(...render(items, removed, { jumpBack, done, dismiss, mute, undo }))
   return main
 }
 
@@ -97,9 +98,10 @@ test.each([
 test.each([
   ['done', 'Done with <i>Join</i>'],
   ['dismissed', 'Dismissed <i>Join</i>'],
+  ['muted', 'Muted <i>Join</i>'],
 ] as const)('a form that was %s can be brought back, even from an empty list', (as, words) => {
   undo.mockClear()
-  let main = show([], { url: 'https://club.example/', title: '<i>Join</i>', as })
+  let main = show([], { url: 'https://club.example/', name: '<i>Join</i>', as })
   expect(main.querySelector('[role="status"]')?.textContent).toBe(words)
   let button = main.querySelector('button')
   expect(button?.textContent).toBe('Undo')
@@ -110,4 +112,13 @@ test.each([
 
 test('nothing is offered to undo when nothing was taken off', () => {
   expect(show([item()]).querySelector('.undo')).toBeNull()
+})
+
+test('each form has a button that mutes its whole site', () => {
+  let main = show([item(), item({ url: 'https://club.example/', site: 'club.example' })])
+  let button = main.querySelectorAll('li')[1]?.querySelectorAll('button')[3]
+  expect(button?.textContent).toBe('Mute site')
+  expect(button?.ariaLabel).toBe('Mute site club.example')
+  button?.click()
+  expect(mute).toHaveBeenCalledExactlyOnceWith('https://club.example/')
 })

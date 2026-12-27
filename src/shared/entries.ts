@@ -13,10 +13,10 @@ export type Entry = {
   removed?: { as: Ending; at: number } | undefined
 }
 
-/** How a form leaves the list: the user finished it, or doesn't want to. */
+/** How a form leaves the list: it is finished, unwanted, or from a site that is unwanted. */
 export type Ending = (typeof endings)[number]
 
-export let endings = ['done', 'dismissed'] as const
+export let endings = ['done', 'dismissed', 'muted'] as const
 
 // Long enough to notice a mistake, short enough not to hold on to a form nobody wants listed.
 export let undoMinutes = 10
@@ -58,11 +58,16 @@ export function leaveTab(entries: Entries, tab: number): Entries {
   return entries.map((entry) => ({ ...entry, tabs: entry.tabs.filter((open) => open !== tab) }))
 }
 
-/** Takes a form off the list. Only the latest can be undone, so any earlier one is deleted. */
-export function removeEntry(entries: Entries, url: string, as: Ending, at: number): Entries {
+/** Takes forms off the list. Only the latest removal can be undone, so earlier ones are deleted. */
+export function removeEntries(
+  entries: Entries,
+  isUnwanted: (entry: Entry) => boolean,
+  as: Ending,
+  at: number,
+): Entries {
   let listed = entries.filter((entry) => !entry.removed)
-  if (!listed.some((entry) => entry.url === url)) return entries
-  return listed.map((entry) => (entry.url === url ? { ...entry, removed: { as, at } } : entry))
+  if (!listed.some(isUnwanted)) return entries
+  return listed.map((entry) => (isUnwanted(entry) ? { ...entry, removed: { as, at } } : entry))
 }
 
 export function undoRemoval(entries: Entries): Entries {

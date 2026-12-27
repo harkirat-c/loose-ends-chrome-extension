@@ -1,14 +1,14 @@
-import {
-  leaveAllTabs,
-  leaveTab,
-  recordEdit,
-  removeEntry,
-  undoRemoval,
-  type Entries,
-} from '../shared/entries'
 import { readCommand, readEdit, readLeave, type Command, type Sender } from '../shared/messages'
+import {
+  applyEdit,
+  applyLeave,
+  applyRemoval,
+  applyRestart,
+  applyUndo,
+  type Saved,
+} from '../shared/saved'
 import { setSaveFailed } from '../shared/storage'
-import { deleteDamagedList, lockStorage, updateEntries } from './store'
+import { deleteDamagedList, lockStorage, updateSaved } from './store'
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, answer) => {
   let command = readCommand(message, sender, chrome.runtime.id)
@@ -26,11 +26,11 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, answer) => {
 
 // A closing page can't always send its last message, so the tab closing is checked too.
 chrome.tabs.onRemoved.addListener((tab) => {
-  void save((entries) => leaveTab(entries, tab))
+  void save((saved) => applyLeave(saved, tab))
 })
 
 chrome.runtime.onStartup.addListener(() => {
-  void save(leaveAllTabs)
+  void save(applyRestart)
 })
 
 lockStorage().catch(report('Could not lock the saved list away from web pages'))
@@ -41,22 +41,22 @@ chrome.sidePanel
 
 function run(command: Command): Promise<boolean> {
   if (command.type === 'start-again') return deleteDamagedList()
-  if (command.type === 'undo') return updateEntries(undoRemoval)
+  if (command.type === 'undo') return updateSaved(applyUndo)
   let { url, as } = command
-  return updateEntries((entries) => removeEntry(entries, url, as, Date.now()))
+  return updateSaved((saved) => applyRemoval(saved, url, as, Date.now()))
 }
 
 function toChange(message: unknown, sender: Sender) {
   let edit = readEdit(message, sender, Date.now())
-  if (edit) return (entries: Entries) => recordEdit(entries, edit)
+  if (edit) return (saved: Saved) => applyEdit(saved, edit)
   let tab = readLeave(message, sender)
-  if (tab !== undefined) return (entries: Entries) => leaveTab(entries, tab)
+  if (tab !== undefined) return (saved: Saved) => applyLeave(saved, tab)
   return undefined
 }
 
 /** Saves a change nobody is waiting for. If that fails, the panel says so when it is next open. */
-async function save(change: (entries: Entries) => Entries) {
-  if (!(await settle(updateEntries(change)))) await rememberFailed(true)
+async function save(change: (saved: Saved) => Saved) {
+  if (!(await settle(updateSaved(change)))) await rememberFailed(true)
 }
 
 /** Waits for a save and returns whether it worked. */

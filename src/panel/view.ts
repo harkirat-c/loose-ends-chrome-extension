@@ -12,8 +12,8 @@ export type Item = {
   isOpen: boolean
 }
 
-/** The form that was just taken off the list and can still be brought back. */
-export type Undo = { url: string; title: string; as: Ending }
+/** What was just taken off the list and can be brought back: a form, or a whole site if muted. */
+export type Undo = { url: string; name: string; as: Ending }
 
 // Until then, a form in an open tab is probably still being filled in.
 export let idleMinutes = 10
@@ -29,7 +29,8 @@ export function toItems(entries: Entries, now: number): Item[] {
 export function toUndo(entries: Entries, now: number): Undo | undefined {
   let entry = entries.find((entry) => canUndo(entry, now))
   if (!entry?.removed) return undefined
-  return { url: entry.url, title: titleOf(entry), as: entry.removed.as }
+  let { url, removed } = entry
+  return { url, name: removed.as === 'muted' ? siteOf(url) : titleOf(entry), as: removed.as }
 }
 
 function titleOf({ title, url }: Entry): string {

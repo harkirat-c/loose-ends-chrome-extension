@@ -7,6 +7,7 @@ export type Actions = {
   jumpBack: (url: string) => void
   done: (url: string, row: Element) => void
   dismiss: (url: string, row: Element) => void
+  mute: (url: string) => void
   undo: () => void
 }
 
@@ -16,6 +17,8 @@ export let saveFailed =
 export let jumpFailed = 'That form couldn’t be opened. Try again, or open the site yourself.'
 
 export let removeFailed = 'That form couldn’t be taken off the list. Try again.'
+
+export let muteFailed = 'That site couldn’t be muted. Try again.'
 
 export let undoFailed = 'That couldn’t be undone. Try again.'
 
@@ -53,11 +56,13 @@ export function render(items: Item[], undo: Undo | undefined, actions: Actions):
   ]
 }
 
-function renderUndo({ url, title, as }: Undo, actions: Actions): Element {
-  let words = text('p', as === 'done' ? `Done with ${title}` : `Dismissed ${title}`)
+let undoWords = { done: 'Done with', dismissed: 'Dismissed', muted: 'Muted' }
+
+function renderUndo({ url, name, as }: Undo, actions: Actions): Element {
+  let words = text('p', `${undoWords[as]} ${name}`)
   words.role = 'status'
   let button = renderButton('Undo', actions.undo)
-  button.ariaLabel = `Undo, bring back ${title}`
+  button.ariaLabel = `Undo, bring back ${name}`
   let bar = document.createElement('div')
   bar.className = 'undo'
   bar.dataset.key = `${as} ${url}`
@@ -89,7 +94,7 @@ function renderEmpty(): Element[] {
   ]
 }
 
-function renderItem(item: Item, { jumpBack, done, dismiss }: Actions): HTMLElement {
+function renderItem(item: Item, { jumpBack, done, dismiss, mute }: Actions): HTMLElement {
   let { url, title, site, filled, detail, isOpen } = item
   let heading = text('h2', title)
   // Lets the title's own language set its reading direction.
@@ -111,11 +116,15 @@ function renderItem(item: Item, { jumpBack, done, dismiss }: Actions): HTMLEleme
   let drop = renderButton('Dismiss', () => {
     dismiss(url, row)
   })
+  let silence = renderButton('Mute site', () => {
+    mute(url)
+  })
   // Tells the buttons apart when they are read out without the rest of the row.
   jump.ariaLabel = `Jump back to ${title}`
   finish.ariaLabel = `Done with ${title}`
   drop.ariaLabel = `Dismiss ${title}`
-  row.append(jump, finish, drop)
+  silence.ariaLabel = `Mute site ${site}`
+  row.append(jump, finish, drop, silence)
   return row
 }
 

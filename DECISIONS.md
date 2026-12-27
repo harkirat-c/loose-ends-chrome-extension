@@ -53,3 +53,5 @@
 **Animate the knot and the snip with CSS.** An animation library was rejected because every tail and the knot are drawn with the same number of curves, so CSS can turn one into the other. With reduced motion on, the form simply goes.
 
 **Mark a removed form instead of moving it.** Keeping a separate copy for undo was rejected, because it would miss tabs that close in the meantime and need two writes that could half fail. Deleting it exactly on time would need the `alarms` permission, so it goes with the first change after ten minutes instead.
+
+**Skip muted sites in the service worker, not on the page.** Telling the content script would mean letting it read the muted sites, and it runs inside pages that shouldn't see them. The cost is a few messages that are thrown away.

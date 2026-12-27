@@ -74,6 +74,7 @@ let commands = [
   { type: 'start-again' },
   { type: 'remove', url: 'https://example.com/apply', as: 'done' },
   { type: 'remove', url: 'https://example.com/apply', as: 'dismissed' },
+  { type: 'remove', url: 'https://example.com/apply', as: 'muted' },
   { type: 'undo' },
 ]
 

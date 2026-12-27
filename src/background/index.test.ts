@@ -13,7 +13,7 @@ let listen: Listener
 let session: { saveFailed?: boolean }
 let closeTab: (tab: number) => void
 let startBrowser: () => void
-let saved: { entries?: unknown }
+let saved: { entries?: unknown; muted?: unknown }
 
 beforeEach(() => {
   vi.resetModules()
@@ -193,6 +193,23 @@ test('the panel can take a form off the list and put it back', async () => {
     expect.objectContaining({ url: message.url, removed: undefined }),
     expect.objectContaining({ url: other.url }),
   ])
+})
+
+test('a muted site is not tracked until that is undone', async () => {
+  await import('./index')
+  send(message, sender)
+  send({ type: 'remove', url: message.url, as: 'muted' }, panel)
+  let edit = { ...message, url: 'https://example.com/other' }
+  send(edit, sender)
+  await vi.waitFor(() => {
+    expect(saved).toEqual({ entries: [expect.objectContaining({ url: message.url })], muted: ['example.com'] })
+  })
+  let { answer } = send({ type: 'undo' }, panel)
+  send(edit, sender)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalledWith(true)
+    expect(saved).toEqual({ entries: [expect.anything(), expect.anything()], muted: [] })
+  })
 })
 
 test('the panel is told when a form could not be taken off the list', async () => {

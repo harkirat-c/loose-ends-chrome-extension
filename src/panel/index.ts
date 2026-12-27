@@ -1,11 +1,13 @@
 import type { Ending } from '../shared/entries'
 import type { Command } from '../shared/messages'
-import { DamagedListError, readEntries, readSaveFailed } from '../shared/storage'
+import { DamagedListError, readSaved, readSaveFailed } from '../shared/storage'
+import { siteOf } from '../shared/url'
 import { jumpBack } from './jump'
 import { playEnding } from './motion'
 import {
   damaged,
   jumpFailed,
+  muteFailed,
   removeFailed,
   render,
   renderNotice,
@@ -26,10 +28,15 @@ let actions: Actions = {
     attempt(jumpBack(url), jumpFailed)
   },
   done: (url, row) => {
-    remove(url, row, 'done')
+    remove(url, [row], 'done')
   },
   dismiss: (url, row) => {
-    remove(url, row, 'dismissed')
+    remove(url, [row], 'dismissed')
+  },
+  mute: (url) => {
+    let rows = [...document.querySelectorAll('li')]
+    let isMuted = ({ dataset }: HTMLElement) => dataset.key && siteOf(dataset.key) === siteOf(url)
+    remove(url, rows.filter(isMuted), 'muted')
   },
   undo: () => {
     attempt(send({ type: 'undo' }), undoFailed)
@@ -50,7 +57,7 @@ async function load() {
   let thisLoad = ++lastLoad
   await motion
   try {
-    let [entries, didSaveFail] = await Promise.all([readEntries(), readSaveFailed()])
+    let [{ entries }, didSaveFail] = await Promise.all([readSaved(), readSaveFailed()])
     // A newer load has started, and this one may hold an older list.
     if (thisLoad !== lastLoad) return
     let notices = [...(didSaveFail ? [saveFailed] : []), ...(failure ? [failure] : [])]
@@ -74,9 +81,9 @@ function show(contents: Element[]) {
   if (focused && !focused.isConnected) focusHeading()
 }
 
-function remove(url: string, row: Element, ending: Ending) {
-  motion = Promise.all([motion, playEnding(row, ending)])
-  attempt(send({ type: 'remove', url, as: ending }), removeFailed)
+function remove(url: string, rows: Element[], as: Ending) {
+  motion = Promise.all([motion, ...rows.map((row) => playEnding(row, as))])
+  attempt(send({ type: 'remove', url, as }), as === 'muted' ? muteFailed : removeFailed)
 }
 
 function attempt(action: Promise<void>, problem: string) {

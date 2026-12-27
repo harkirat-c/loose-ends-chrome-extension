@@ -5,10 +5,12 @@ import {
   leaveAllTabs,
   leaveTab,
   recordEdit,
-  removeEntry,
+  removeEntries,
   undoMinutes,
   undoRemoval,
   type Edit,
+  type Ending,
+  type Entries,
   type Entry,
 } from './entries'
 
@@ -109,6 +111,10 @@ test('nothing to change gives back the same list, so it need not be saved', () =
 
 let other = 'https://example.com/other'
 let undoFor = undoMinutes * 60_000
+
+function removeEntry(entries: Entries, url: string, as: Ending, at: number) {
+  return removeEntries(entries, (entry) => entry.url === url, as, at)
+}
 
 test('a form taken off the list is kept, marked with how and when', () => {
   let left = entry({ url: other, tabs: [] })

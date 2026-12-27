@@ -66,7 +66,7 @@ test('a form taken off the list is not shown, but can be brought back for ten mi
   expect(toItems(entries, now)).toHaveLength(1)
   expect(toUndo(entries, now + 10 * minute - 1)).toEqual({
     url: 'https://www.example.com/apply?jobId=42',
-    title: 'Apply',
+    name: 'Apply',
     as: 'done',
   })
   expect(toUndo(entries, now + 10 * minute)).toBeUndefined()
@@ -75,4 +75,9 @@ test('a form taken off the list is not shown, but can be brought back for ten mi
 
 test('there is nothing to bring back if nothing was taken off', () => {
   expect(toUndo([entry()], now)).toBeUndefined()
+})
+
+test('a muted site is brought back by its name, not the title of one form', () => {
+  let entries = [entry({ removed: { as: 'muted', at: now } })]
+  expect(toUndo(entries, now)).toMatchObject({ name: 'example.com', as: 'muted' })
 })

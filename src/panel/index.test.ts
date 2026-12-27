@@ -329,3 +329,19 @@ test('moving focus to the heading does not scroll a long list back to the top', 
   await waitForHeading('No forms left hanging')
   expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
 })
+
+test('muting pulls out the thread of every form on the site, and says if it fails', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  let urls = [form.url, 'https://www.a.example/other', 'https://b.example/']
+  get.mockResolvedValue({ entries: urls.map((url) => ({ ...form, url })) })
+  sendMessage.mockResolvedValue(false)
+  await import('./index')
+  await waitForHeading('3 forms left hanging')
+  press('Mute site')
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'remove', url: form.url, as: 'muted' })
+  expect([...document.querySelectorAll('li')].map((row) => row.className)).toEqual(['muted', 'muted', ''])
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be muted')
+  })
+  expect(document.querySelectorAll('li.muted')).toHaveLength(0)
+})

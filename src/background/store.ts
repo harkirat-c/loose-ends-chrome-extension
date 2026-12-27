@@ -1,33 +1,48 @@
-import { forgetRemoved, type Entries } from '../shared/entries'
-import { DamagedListError, entriesKey, readEntries } from '../shared/storage'
+import { forgetRemoved } from '../shared/entries'
+import type { Saved } from '../shared/saved'
+import {
+  DamagedListError,
+  entriesKey,
+  mutedKey,
+  readEntries,
+  readMuted,
+  readSaved,
+} from '../shared/storage'
 
 // Changes run one at a time, so two quick ones can't both start from the same old list.
 let queue: Promise<unknown> = Promise.resolve()
 
 /** Returns whether there was anything to save. */
-export function updateEntries(change: (entries: Entries) => Entries): Promise<boolean> {
+export function updateSaved(change: (saved: Saved) => Saved): Promise<boolean> {
   return enqueue(async () => {
-    let entries = await readEntries()
+    let { entries, muted } = await readSaved()
     // Forgetting comes first, so nothing can be undone too late.
-    let changed = change(forgetRemoved(entries, Date.now()))
-    if (changed === entries) return false
-    await chrome.storage.local.set({ [entriesKey]: changed })
+    let changed = change({ entries: forgetRemoved(entries, Date.now()), muted })
+    if (changed.entries === entries && changed.muted === muted) return false
+    // Written together, so a site can't end up muted with its forms still listed.
+    await chrome.storage.local.set({ [entriesKey]: changed.entries, [mutedKey]: changed.muted })
     return true
   })
 }
 
-/** Deletes the list only if it is damaged, so asking twice can't delete a new one. Returns whether it did. */
+/** Deletes only what is damaged, so asking twice can't delete a new list. Returns whether it did. */
 export function deleteDamagedList(): Promise<boolean> {
   return enqueue(async () => {
-    try {
-      await readEntries()
-      return false
-    } catch (error) {
-      if (!(error instanceof DamagedListError)) throw error
-      await chrome.storage.local.remove(entriesKey)
-      return true
-    }
+    let isEntriesGone = await deleteIfDamaged(entriesKey, readEntries)
+    let isMutedGone = await deleteIfDamaged(mutedKey, readMuted)
+    return isEntriesGone || isMutedGone
   })
+}
+
+async function deleteIfDamaged(key: string, read: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await read()
+    return false
+  } catch (error) {
+    if (!(error instanceof DamagedListError)) throw error
+    await chrome.storage.local.remove(key)
+    return true
+  }
 }
 
 function enqueue(task: () => Promise<boolean>): Promise<boolean> {
