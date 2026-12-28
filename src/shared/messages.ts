@@ -1,4 +1,11 @@
-import { isEnding, type Arrival, type Edit, type Ending, type Submit } from './entries'
+import {
+  isEnding,
+  isVisit,
+  type Arrival,
+  type Edit,
+  type Ending,
+  type Submit,
+} from './entries'
 import { cleanUrl } from './url'
 
 /** What a content script sends when a form is edited. It never includes what was typed. */
@@ -10,13 +17,20 @@ export type EditMessage = {
 }
 
 /** What a content script sends when the browser submits a form. */
-export type SubmitMessage = { type: 'submit'; url: string }
+export type SubmitMessage = { type: 'submit'; url: string; visit: string | undefined }
 
 /** What a content script sends when its page goes away. */
 export type LeaveMessage = { type: 'leave' }
 
-/** What a content script sends once its page has loaded. It names the site before it, not this page. */
-export type ArriveMessage = { type: 'arrive'; from: string; isEnd: boolean }
+/** What a content script sends once its page has loaded. */
+export type ArriveMessage = {
+  type: 'arrive'
+  url: string
+  from: string
+  visit: string | undefined
+  isEnd: boolean
+  hasForm: boolean
+}
 
 /** What the panel can ask for. `start-again` replaces a damaged list, and `undo` a removal. */
 export type Command =
@@ -46,17 +60,19 @@ export function readEdit(message: unknown, sender: Sender, at: number): Edit | u
 
 /** Checks a message about a submitted form, or returns undefined if it isn't one. */
 export function readSubmit(message: unknown, sender: Sender, at: number): Submit | undefined {
+  let { type, visit } = partsOf(message)
   let page = readPage(message, sender)
-  return partsOf(message).type === 'submit' && page ? { ...page, at } : undefined
+  if (type !== 'submit' || !page) return undefined
+  return { ...page, visit: isVisit(visit) ? visit : undefined, at }
 }
 
 /** Checks a message about a page that has loaded, or returns undefined if it isn't one. */
 export function readArrival(message: unknown, sender: Sender, at: number): Arrival | undefined {
-  let { type, from, isEnd } = partsOf(message)
-  let tab = sender.tab?.id
-  if (type !== 'arrive' || tab === undefined) return undefined
-  if (typeof from !== 'string' || typeof isEnd !== 'boolean') return undefined
-  return { tab, from, isEnd, at }
+  let { type, from, visit, isEnd, hasForm } = partsOf(message)
+  let page = readPage(message, sender)
+  if (type !== 'arrive' || !page || typeof from !== 'string') return undefined
+  if (typeof isEnd !== 'boolean' || typeof hasForm !== 'boolean') return undefined
+  return { ...page, from, visit: isVisit(visit) ? visit : undefined, isEnd, hasForm, at }
 }
 
 /** Gives the page a message is about, unless Chrome says that it came from another site. */

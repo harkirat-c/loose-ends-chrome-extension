@@ -60,6 +60,12 @@
 
 **A submit is a clue, not proof.** Marking a form done as soon as it is submitted was rejected, because the server can still turn it down and you would lose track of it. So it is only marked as submitted, and stays listed. The page's own code runs first, since it may stop the submit and handle it itself.
 
-**The next page decides if a submit worked.** Looking for words such as "thank you" was rejected, because it would need every language. Instead the page must load without an error, show no other form, and be reached from the form's own site within a minute. A false "done" is worse than a form that stays too long, so anything unclear stays listed.
+**The next page decides if a submit worked.** Looking for words such as "thank you" was rejected, because it would need every language. Instead the page must load without an error, show no other form, and be reached from the form's own page or site within a minute. A false "done" is worse than a form that stays too long, so anything unclear stays listed.
 
 **Every page reports that it has loaded.** Letting pages ask whether a submit is waiting was rejected, because they would learn about your list. The `webNavigation` permission was rejected because it adds a warning. The cost is one small message per page.
+
+**Look for errors, not for success.** Error styling is recognised by class names, which sites write in English in any language. `role="alert"` was rejected as a sign, because many sites use it for "sent" messages too.
+
+**Match a submit by Chrome's visit ID.** Trusting that the last page was on the same site was rejected after testing: Chrome's own "can't connect" page counts as that site, so opening any page afterwards marked the form done.
+
+**A form that is sent back stays one item.** Listing it under its new address was rejected, because that page often exists only as an answer, so jumping back to it would fail.

@@ -28,7 +28,9 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 When a form is submitted, `src/content/submit.ts` checks that its answer will load in the same tab. If so, the form is marked as submitted, but it stays on the list, because the submit may still fail.
 
-The next page in that tab settles it. A second after any page loads, `src/content/outcome.ts` tells the service worker which site led to it and whether it looks like the end: it loaded without an error and shows no other form to fill in. If the form's own site led there within a minute, the form is marked done, and you can undo that. If anything is unclear, the form stays listed.
+The next page in that tab settles it. A second after any page loads, `src/content/outcome.ts` tells the service worker which site led to it and whether it looks like the end: it loaded without an error and shows no error message or other form to fill in. If the form's own page or site led there within a minute, the form is marked done, and you can undo that. If anything is unclear, the form stays listed.
+
+If the next page shows a form, the site may have sent yours back to be fixed. The form then counts as open in that tab again, and fixing it updates the same item, even if its address is now different. The item keeps its first link, because an answer page often can't be opened again.
 
 `src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
 
@@ -55,13 +57,13 @@ When something goes wrong, the panel says so. If the saved list is damaged, it o
 `src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept. Commands that change the list, such as taking a form off it, are accepted only from the extension's own pages.
 
 ## Privacy
-For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. If you submit it, it also saves when and in which tab. This stays in Chrome's local storage on your device. It also notes whether the last save failed, which Chrome forgets when it closes.
+For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. If you submit it, it also saves when, in which tab, and Chrome's random ID for that visit. If it is sent back to you, it saves the cleaned link of that page until you leave it. This stays in Chrome's local storage on your device. It also notes whether the last save failed, which Chrome forgets when it closes.
 
 Muted sites are saved by name, so they can be skipped. The content script still runs on them, but nothing it sends is saved.
 
 A form you mark done, dismiss or mute can be brought back for ten minutes. After that it is deleted the next time you edit a form, close a tab, take off another form or start Chrome.
 
-Every page also tells the service worker that it has loaded, so a submit can be settled. That message holds only the site before it and whether the page looks finished, and it isn't saved.
+Every page also tells the service worker that it has loaded, so a submit can be settled. That message holds its link, the site and visit before it, and whether it looks finished or shows a form. None of it is saved unless a submit was waiting.
 
 It never saves or logs what you type, and it makes no network requests. Chrome cannot enable it in incognito.
 
@@ -77,7 +79,8 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 ## Known limits
 - Forms that a site sends with its own JavaScript aren't noticed yet, so they stay listed until you mark them done.
 - A sent form also stays listed if its answer opens in a new tab, takes over a minute, shows any other form to fill in, or is closed within a second.
-- If a site reports a problem on an ordinary page with no form, the form is marked done by mistake. Undo brings it back.
+- Problem pages are recognised by their status, their error styling, or English words in the title or main heading. One with none of these is taken as success. Undo brings the form back.
+- A page about errors, or one that shows an unrelated error, keeps a sent form listed.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
 - If you leave a form and come back, only the fields you edit after coming back are counted.
 - Only forms built with a `<form>` element are tracked, and not those inside iframes.

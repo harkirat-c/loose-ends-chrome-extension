@@ -51,6 +51,16 @@
       </form>
 
       <form method="post">
+        <h2>Different answers</h2>
+        <label>Name <input name="name" /></label>
+        <label>Email <input name="email" /></label>
+        <button>Send</button>
+        <button formaction="/check">Send, and get it back to fix</button>
+        <button formaction="/broken">Send, and break the server</button>
+        <button formaction="/problem">Send, and get a problem page</button>
+      </form>
+
+      <form method="post">
         <h2>Sign up</h2>
         <label>First name <input name="firstName" autocomplete="given-name" /></label>
         <label>Last name <input name="lastName" autocomplete="family-name" /></label>

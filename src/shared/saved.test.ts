@@ -53,7 +53,14 @@ test('a submit is noted on its form, and muted sites stay as they were', () => {
 
 test('a form that was done by submitting it can be brought back', () => {
   let sent = applySubmit(saved, { url: club.url, tab: 1, at: 9 })
-  let done = applyArrival(sent, { tab: 1, from: 'https://club.example', isEnd: true, at: 10 })
+  let done = applyArrival(sent, {
+    tab: 1,
+    url: 'https://club.example/thanks',
+    from: 'https://club.example',
+    isEnd: true,
+    hasForm: false,
+    at: 10,
+  })
   expect(done.entries[1]).toEqual({ ...club, removed: { as: 'done', at: 10 } })
   expect(applyUndo(done)).toEqual(saved)
 })

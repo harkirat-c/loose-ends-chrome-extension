@@ -173,7 +173,7 @@ test('a form still on the list has nothing to undo', () => {
   expect(canUndo(entry(), 1000)).toBe(false)
 })
 
-let submitted = { tab: 1, at: 5000 }
+let submitted = { tab: 1, at: 5000, visit: 'visit-1' }
 
 test('a submitted form stays on the list, marked with where and when', () => {
   let left = entry({ url: other, tabs: [] })
@@ -206,13 +206,22 @@ test.each([
   [null, false],
   [true, false],
   [{ tab: 1 }, false],
+  [{ tab: 1, at: 5000 }, true],
+  [{ tab: 1, at: 5000, visit: 9 }, false],
   [{ tab: 1.5, at: 5000 }, false],
 ])('%j saved as the submit: %s', (value, expected) => {
   expect(isEntries([{ ...entry(), submitted: value }])).toBe(expected)
 })
 
 let sent = [entry({ tabs: [], submitted }), entry({ url: other })]
-let arrival = { tab: 1, from: 'https://example.com', isEnd: true, at: 6000 }
+let arrival = {
+  tab: 1,
+  url: 'https://example.com/sent',
+  from: 'https://example.com',
+  isEnd: true,
+  hasForm: false,
+  at: 6000,
+}
 
 test('a submitted form is done once the next page looks finished', () => {
   expect(recordArrival(sent, arrival)).toEqual([
@@ -225,12 +234,21 @@ test.each([
   ['the next page does not look finished', { isEnd: false }],
   ['the next page was reached from another site', { from: 'https://a.example' }],
   ['the next page was reached from nowhere, as when you type an address', { from: '' }],
+  ['Chrome’s own “can’t connect” page came in between', { from: '', visit: 'visit-2' }],
   ['the next page came more than a minute later', { at: submitted.at + 60_001 }],
 ])('a submitted form stays listed, and stops waiting, if %s', (_, change) => {
   let entries = recordArrival(sent, { ...arrival, ...change })
   expect(entries).toEqual([entry({ tabs: [] }), entry({ url: other })])
   // The page after that says nothing about the submit.
   expect(recordArrival(entries, arrival)).toBe(entries)
+})
+
+test('a form is done even if its site hides where you came from', () => {
+  let hidden = { ...arrival, from: '', visit: submitted.visit }
+  expect(recordArrival(sent, hidden)[0]?.removed?.as).toBe('done')
+  // Nothing known about either visit is not a match.
+  let old = [entry({ submitted: { tab: 1, at: 5000 } })]
+  expect(recordArrival(old, { ...arrival, from: '' })[0]?.removed).toBeUndefined()
 })
 
 test('a page in another tab says nothing about a submit', () => {
@@ -241,4 +259,54 @@ test('a form dismissed while it was waiting stays dismissed', () => {
   let removed = { as: 'dismissed', at: 5500 } as const
   let entries = recordArrival([entry({ submitted, removed })], arrival)
   expect(entries).toEqual([entry({ removed })])
+})
+
+let sentBack = { ...arrival, isEnd: false, hasForm: true }
+let again = { tab: 1, url: sentBack.url }
+
+test('a form that is sent back is open in its tab again, under its own link', () => {
+  expect(recordArrival(sent, sentBack)).toEqual([entry({ again }), entry({ url: other })])
+})
+
+test.each([
+  ['the page came from another site', { from: 'https://a.example' }],
+  ['the page came too late', { at: submitted.at + 60_001 }],
+  ['the page has no form', { hasForm: false }],
+])('a form is not taken as sent back if %s', (_, change) => {
+  expect(recordArrival(sent, { ...sentBack, ...change })[0]).toEqual(entry({ tabs: [] }))
+})
+
+test('fixing a form that was sent back updates its entry, and keeps its title and count', () => {
+  let entries = [entry({ filled: 7, again })]
+  let fix = edit({ url: again.url, title: 'Please check', filled: 1, at: 7000 })
+  expect(recordEdit(entries, fix)).toEqual([entry({ filled: 7, editedAt: 7000, again })])
+  // The same address in another tab is something else.
+  expect(recordEdit(entries, { ...fix, filled: 2, tab: 2 })).toHaveLength(2)
+})
+
+test('fixing one field never deletes a form that was sent back to its own address', () => {
+  let entries = [entry({ filled: 7, again: { tab: 1, url } })]
+  expect(recordEdit(entries, edit({ filled: 1 }))[0]?.filled).toBe(7)
+})
+
+test('sending a form again settles the entry it belongs to', () => {
+  let resent = recordSubmit([entry({ again })], { url: again.url, ...submitted })
+  expect(resent).toEqual([entry({ again, submitted })])
+  let left = leaveTab(resent, 1)
+  expect(left).toEqual([entry({ tabs: [], submitted })])
+  expect(recordArrival(left, arrival)[0]?.removed?.as).toBe('done')
+})
+
+test('leaving a form that was sent back forgets the other address', () => {
+  expect(leaveTab([entry({ again })], 1)).toEqual([entry({ tabs: [] })])
+  expect(leaveAllTabs([entry({ again })])).toEqual([entry({ tabs: [] })])
+})
+
+test.each([
+  [again, true],
+  [{ tab: 1 }, false],
+  [{ tab: 1, url: 'javascript:alert(1)' }, false],
+  [null, false],
+])('%j saved as the page it was sent back on: %s', (value, expected) => {
+  expect(isEntries([{ ...entry(), again: value }])).toBe(expected)
 })

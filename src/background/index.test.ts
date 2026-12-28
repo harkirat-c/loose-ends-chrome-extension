@@ -208,13 +208,47 @@ test('a submitted form is kept, and marked as waiting for an answer', async () =
   })
 })
 
+let arrive = {
+  type: 'arrive',
+  url: 'https://example.com/sent',
+  from: 'https://example.com',
+  isEnd: true,
+  hasForm: false,
+}
+
+test('a form that is sent back, fixed and sent again ends up done, as one form', async () => {
+  await import('./index')
+  send(message, sender)
+  send({ type: 'submit', url: message.url }, sender)
+  send({ type: 'leave' }, sender)
+  send({ ...arrive, isEnd: false, hasForm: true }, sender)
+  send({ ...message, url: arrive.url, filled: 1 }, sender)
+  await vi.waitFor(() => {
+    expect(saved.entries).toEqual([
+      expect.objectContaining({ url: message.url, filled: 3, tabs: [7] }),
+    ])
+  })
+  send({ type: 'submit', url: arrive.url }, sender)
+  send({ type: 'leave' }, sender)
+  send(arrive, sender)
+  await vi.waitFor(() => {
+    expect(saved.entries).toEqual([
+      expect.objectContaining({
+        url: message.url,
+        tabs: [],
+        removed: expect.objectContaining({ as: 'done' }) as unknown,
+      }),
+    ])
+  })
+})
+
 test('a submitted form is done once the page after it looks finished', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(1000)
   await import('./index')
   send(message, sender)
   send({ type: 'submit', url: message.url }, sender)
   send({ type: 'leave' }, sender)
-  send({ type: 'arrive', from: 'https://example.com', isEnd: true }, sender)
+  send(arrive, sender)
   await vi.waitFor(() => {
     expect(saved.entries).toEqual([expect.objectContaining({ removed: { as: 'done', at: 1000 } })])
   })
@@ -223,7 +257,7 @@ test('a submitted form is done once the page after it looks finished', async () 
 test('an ordinary page load saves nothing', async () => {
   let report = vi.spyOn(console, 'error').mockReturnValue()
   await import('./index')
-  send({ type: 'arrive', from: '', isEnd: true }, sender)
+  send({ ...arrive, from: '' }, sender)
   await new Promise((resolve) => setTimeout(resolve))
   expect(set).not.toHaveBeenCalled()
   expect(report).not.toHaveBeenCalled()

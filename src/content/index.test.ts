@@ -13,6 +13,7 @@ beforeEach(async () => {
   vi.stubGlobal('addEventListener', (name: string, listener: (event: Event) => void) => {
     listeners[name] = listener
   })
+  vi.stubGlobal('navigation', { activation: null, currentEntry: { id: 'visit-1' } })
   await import('./index')
 
   document.title = 'Apply'
@@ -78,7 +79,7 @@ function submit(changes: { isTrusted?: boolean; defaultPrevented?: boolean } = {
   return event
 }
 
-let submitted = { type: 'submit', url: location.href }
+let submitted = { type: 'submit', url: location.href, visit: 'visit-1' }
 
 test('says when you submit the form you filled in', async () => {
   type('a', 'SECRET')
@@ -125,7 +126,6 @@ function stubLoad(prerendering = false) {
     responseStatus = 200
   }
   vi.stubGlobal('PerformanceNavigationTiming', Load)
-  vi.stubGlobal('navigation', { activation: null })
   vi.spyOn(performance, 'getEntriesByType').mockReturnValue([new Load() as unknown as PerformanceEntry])
   Object.assign(Element.prototype, { checkVisibility: () => true })
   Object.assign(document, { prerendering })
@@ -137,7 +137,30 @@ test('says how a page looks once it has had a moment to settle', () => {
   expect(sendMessage).not.toHaveBeenCalled()
   document.body.replaceChildren()
   vi.runAllTimers()
-  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'arrive', from: '', isEnd: true })
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+    type: 'arrive',
+    url: location.href,
+    from: '',
+    isEnd: true,
+    hasForm: false,
+  })
+})
+
+test('typing before the page has settled tells how it looks first', () => {
+  stubLoad()
+  arrive()
+  type('a', 'x')
+  vi.runAllTimers()
+  let types = sendMessage.mock.calls.map(([message]) => (message as { type: string }).type)
+  expect(types).toEqual(['arrive', 'edit'])
+})
+
+test('says when you leave a page with a form, even one you typed nothing in', () => {
+  stubLoad()
+  arrive()
+  vi.runAllTimers()
+  leave()
+  expect(sendMessage).toHaveBeenLastCalledWith({ type: 'leave' })
 })
 
 test('says nothing about a page Chrome loads ahead of time', () => {

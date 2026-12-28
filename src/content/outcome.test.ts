@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { cameFrom, looksFinished } from './outcome'
+import { cameFrom, hasForm, looksFinished } from './outcome'
 
 let load = { type: 'navigate', responseStatus: 200 } as const
 
@@ -50,11 +50,49 @@ test.each(['reload', 'back_forward'] as const)('a %s is not an answer', (type) =
   expect(looksFinished({ ...load, type })).toBe(false)
 })
 
-test('knows the site you came from, even if that site hides it from other pages', () => {
-  vi.stubGlobal('navigation', { activation: { from: {} } })
-  expect(cameFrom()).toBe(location.origin)
+test.each([
+  ['a field marked as wrong', '<input aria-invalid="true">'],
+  ['an error message', '<p class="form-errors">Bitte E-Mail angeben</p>'],
+  ['a Bootstrap error', '<div class="alert alert-danger">No puede ser</div>'],
+  ['an error heading', '<h1>Something went wrong</h1>'],
+  ['a session that ran out', '<h1>Your session has expired</h1>'],
+])('a page with %s does not look finished', (_, html) => {
+  show(html)
+  expect(looksFinished(load)).toBe(false)
+})
+
+test.each([
+  ['a success message in an alert', '<div role="alert" class="alert alert-success">Sent</div>'],
+  ['an empty place for errors', '<p class="error"> </p>'],
+  ['a hidden error', '<p class="error" hidden>Required</p>'],
+  ['a red button', '<button class="btn btn-danger">Delete my account</button>'],
+  ['a whole page inside an error handler', `<div class="error-boundary">${'Thanks. '.repeat(100)}</div>`],
+  ['the word error in its text', '<p>Tell us if you spot an error.</p>'],
+])('a page with %s still looks finished', (_, html) => {
+  show(html)
+  expect(looksFinished(load)).toBe(true)
+})
+
+test('a page titled as an error does not look finished', () => {
+  show('<p>Hello</p>')
+  document.title = 'Error 1020'
+  expect(looksFinished(load)).toBe(false)
+  document.title = ''
+})
+
+test('knows whether a page shows a form to fill in', () => {
+  show('<form><input name="a"><input name="b"></form>')
+  expect(hasForm()).toBe(true)
+  show('<form hidden><input name="a"><input name="b"></form>')
+  expect(hasForm()).toBe(false)
+  show('<form><input name="user"><input type="password"></form>')
+  expect(hasForm()).toBe(false)
+})
+
+test('knows which visit and site led here, without the rest of the address', () => {
+  vi.stubGlobal('navigation', { activation: { from: { id: 'visit-1' } } })
+  expect(cameFrom()).toEqual({ from: '', visit: 'visit-1' })
   vi.stubGlobal('navigation', { activation: { from: null } })
-  expect(cameFrom()).toBe('')
   vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://a.example/apply?name=Jane')
-  expect(cameFrom()).toBe('https://a.example')
+  expect(cameFrom()).toEqual({ from: 'https://a.example', visit: undefined })
 })

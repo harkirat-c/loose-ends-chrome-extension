@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Check your answers</title>
+    <link rel="stylesheet" href="demo.css" />
+  </head>
+  <body>
+    <h1>Check your answers</h1>
+    <form method="post" action="/">
+      <p>That email is already used.</p>
+      <label>Name <input name="name" value="Sent earlier" /></label>
+      <label>Email <input name="email" value="sent@example.com" /></label>
+      <button>Send</button>
+      <button formaction="/check">Send, and get it back again</button>
+    </form>
+  </body>
+</html>

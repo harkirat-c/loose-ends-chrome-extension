@@ -68,8 +68,22 @@ test.each<[string, Sender]>([
 })
 
 test('a submit message gives the cleaned page, the tab and the time', () => {
-  let submit = { type: 'submit', url: 'https://example.com/apply?email=jane@example.com', typed: 'x' }
-  expect(readSubmit(submit, sender, 1000)).toEqual({ url: 'https://example.com/apply', tab: 7, at: 1000 })
+  let submit = {
+    type: 'submit',
+    url: 'https://example.com/apply?email=jane@example.com',
+    visit: 'visit-1',
+    typed: 'x',
+  }
+  expect(readSubmit(submit, sender, 1000)).toEqual({
+    url: 'https://example.com/apply',
+    visit: 'visit-1',
+    tab: 7,
+    at: 1000,
+  })
+  // Chrome may not know the visit, and a page could send anything.
+  for (let visit of [undefined, 9, 'my name is Jane', 'x'.repeat(100)]) {
+    expect(readSubmit({ ...submit, visit }, sender, 1000)?.visit).toBeUndefined()
+  }
 })
 
 test('a submit message is refused if it is for another site or another kind of message', () => {
@@ -80,13 +94,23 @@ test('a submit message is refused if it is for another site or another kind of m
   expect(readSubmit({ type: 'submit', url: message.url }, { origin: 'https://example.com' }, 1)).toBeUndefined()
 })
 
-let arrive = { type: 'arrive', from: 'https://example.com', isEnd: true }
+let arrive = {
+  type: 'arrive',
+  url: 'https://example.com/sent?email=jane@example.com',
+  from: 'https://example.com',
+  visit: 'visit-1',
+  isEnd: true,
+  hasForm: false,
+}
 
-test('an arrival gives the tab, the time and only the known parts', () => {
-  expect(readArrival({ ...arrive, url: 'x', tab: 9 }, sender, 1000)).toEqual({
+test('an arrival gives the cleaned page, the tab, the time and only the known parts', () => {
+  expect(readArrival({ ...arrive, typed: 'x', tab: 9 }, sender, 1000)).toEqual({
     tab: 7,
+    url: 'https://example.com/sent',
     from: 'https://example.com',
+    visit: 'visit-1',
     isEnd: true,
+    hasForm: false,
     at: 1000,
   })
 })
@@ -96,6 +120,8 @@ test.each([
   message,
   { ...arrive, from: undefined },
   { ...arrive, isEnd: 'yes' },
+  { ...arrive, hasForm: undefined },
+  { ...arrive, url: 'https://bank.example/' },
 ])('%j is not an arrival', (other) => {
   expect(readArrival(other, sender, 1000)).toBeUndefined()
 })
