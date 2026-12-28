@@ -2,7 +2,7 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: in progress.** It notices forms you start and lists them in the side panel. You can't act on the list or mark a form done yet.
+**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. You can mark a form done, dismiss it or mute its site, and undo that. Muted sites are listed so you can unmute them.
 
 ## Setup
 Needs Node 24 or newer and Chrome 140 or newer.
@@ -11,7 +11,7 @@ Needs Node 24 or newer and Chrome 140 or newer.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `dist` folder.
 
-`npm run check` runs the typecheck, lint, tests and build. `npm run dev` rebuilds on change (macOS and Linux).
+`npm run check` runs the typecheck, lint, tests and build. `npm run dev` rebuilds on change (macOS and Linux). Stop it before running `check`, because both write to `dist`.
 
 `npm run demo` serves a page of test forms at `http://localhost:5173`. The words beside each form and field show how they are classified, and the links at the top show what would be saved.
 
@@ -34,16 +34,28 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 The panel updates while it is open, whenever saved data changes and every 30 seconds so the ages stay right. `src/panel/update.ts` changes what is already on screen instead of redrawing it, so keyboard focus stays where it was.
 
+**Jump back** (`src/panel/jump.ts`) switches to the tab a form is still open in, with what you typed still there. If you closed it, the page opens in a new tab, and you start again because what you type is never saved.
+
+**Done** and **Dismiss** both take a form off the list. Done is for one you finished, and pulls its loose thread into a knot. Dismiss is for one you don't want to finish, and snips the thread off (`src/panel/motion.ts`). The change is saved straight away, so closing the panel early doesn't lose it. Typing in the form again lists it again.
+
+**Mute site** takes every form from that site off the list and stops tracking new ones. The site is the name shown under the title, so `jobs.example.com` and `example.com` are muted separately. Muted sites are listed at the bottom of the panel, each with an **Unmute** button. Unmuting tracks new forms again. Forms that muting took off the list come back too, but only while undo is still offered.
+
+**Undo** brings back whatever you took off last, for ten minutes, even if you close the panel in between. Until then it stays in the saved list, marked as removed. `src/shared/saved.ts` holds the rules for muting and undoing.
+
 Each form is drawn as a line of stitching (`src/panel/thread.ts`), with one stitch per filled field up to 12, then a loose end. A site always gets the same thread colour.
 
 `src/background/store.ts` saves the list. Changes run one at a time, so two quick ones can't overwrite each other, and saved data it can't read is never overwritten.
 
-When something goes wrong, the panel says so. If the saved list is damaged, it offers to delete it and start a new one. If the list doesn't load, it offers to try again. If the last change couldn't be saved, it warns that the list may be out of date.
+When something goes wrong, the panel says so. If the saved list is damaged, it offers to delete it and start a new one. If the list doesn't load, it offers to try again. If the last change couldn't be saved, it warns that the list may be out of date. If a button doesn't work, it says which action failed.
 
-`src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept.
+`src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept. Commands that change the list, such as taking a form off it, are accepted only from the extension's own pages.
 
 ## Privacy
 For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. This stays in Chrome's local storage on your device. It also notes whether the last save failed, which Chrome forgets when it closes.
+
+Muted sites are saved by name, so they can be skipped. The content script still runs on them, but nothing it sends is saved.
+
+A form you mark done, dismiss or mute can be brought back for ten minutes. After that it is deleted the next time you edit a form, close a tab, take off another form or start Chrome.
 
 It never saves or logs what you type, and it makes no network requests. Chrome cannot enable it in incognito.
 
@@ -57,7 +69,7 @@ It never saves or logs what you type, and it makes no network requests. Chrome c
 The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) under the SIL Open Font License. It is bundled in `public/fonts`, so nothing loads from the web.
 
 ## Known limits
-- Submitting a form isn't noticed yet, so a finished form stays listed.
+- Submitting a form isn't noticed yet, so a finished form stays listed until you mark it done.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
 - If you leave a form and come back, only the fields you edit after coming back are counted.
 - Only forms built with a `<form>` element are tracked, and not those inside iframes.
@@ -68,3 +80,4 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 - A page that needs a query the cleaner doesn't recognise will reopen without it, which may be the wrong place.
 - The path is kept whole, so personal info a site puts there, such as `/users/jane`, would be saved.
 - Two forms on the same page share one entry.
+- If Chrome reopens your tabs after a restart, jumping back opens another tab until you edit the form again.

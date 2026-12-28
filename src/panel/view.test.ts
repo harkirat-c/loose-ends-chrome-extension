@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Entry } from '../shared/entries'
-import { toItems } from './view'
+import { toItems, toUndo } from './view'
 
 let minute = 60_000
 let now = 1_000 * minute
@@ -59,4 +59,25 @@ test('a page with no title is listed by its site', () => {
 
 test('an empty list gives no items', () => {
   expect(toItems([], now)).toEqual([])
+})
+
+test('a form taken off the list is not shown, but can be brought back for ten minutes', () => {
+  let entries = [entry({ removed: { as: 'done', at: now } }), entry({ url: 'https://b.example/' })]
+  expect(toItems(entries, now)).toHaveLength(1)
+  expect(toUndo(entries, now + 10 * minute - 1)).toEqual({
+    url: 'https://www.example.com/apply?jobId=42',
+    name: 'Apply',
+    as: 'done',
+  })
+  expect(toUndo(entries, now + 10 * minute)).toBeUndefined()
+  expect(toItems(entries, now + 10 * minute)).toHaveLength(1)
+})
+
+test('there is nothing to bring back if nothing was taken off', () => {
+  expect(toUndo([entry()], now)).toBeUndefined()
+})
+
+test('a muted site is brought back by its name, not the title of one form', () => {
+  let entries = [entry({ removed: { as: 'muted', at: now } })]
+  expect(toUndo(entries, now)).toMatchObject({ name: 'example.com', as: 'muted' })
 })

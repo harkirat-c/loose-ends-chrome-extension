@@ -13,7 +13,7 @@ let listen: Listener
 let session: { saveFailed?: boolean }
 let closeTab: (tab: number) => void
 let startBrowser: () => void
-let saved: { entries?: unknown }
+let saved: { entries?: unknown; muted?: unknown }
 
 beforeEach(() => {
   vi.resetModules()
@@ -168,6 +168,94 @@ test('a web page cannot replace the list', async () => {
   await import('./index')
   expect(send({ type: 'start-again' }, sender).answersLater).toBe(false)
   expect(saved).toEqual({ entries: 'oops' })
+})
+
+test('the panel can take a form off the list and put it back', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1000)
+  await import('./index')
+  send(message, sender)
+  let other = { ...message, url: 'https://example.com/other' }
+  send(other, { ...sender, tab: { id: 8 } } as typeof sender)
+  let removal = send({ type: 'remove', url: message.url, as: 'done' }, panel)
+  await vi.waitFor(() => {
+    expect(removal.answer).toHaveBeenCalledWith(true)
+  })
+  expect(saved.entries).toEqual([
+    expect.objectContaining({ url: message.url, removed: { as: 'done', at: 1000 } }),
+    expect.not.objectContaining({ removed: expect.anything() as unknown }),
+  ])
+
+  let undoing = send({ type: 'undo' }, panel)
+  await vi.waitFor(() => {
+    expect(undoing.answer).toHaveBeenCalledWith(true)
+  })
+  expect(saved.entries).toEqual([
+    expect.objectContaining({ url: message.url, removed: undefined }),
+    expect.objectContaining({ url: other.url }),
+  ])
+})
+
+test('a muted site is not tracked until that is undone', async () => {
+  await import('./index')
+  send(message, sender)
+  send({ type: 'remove', url: message.url, as: 'muted' }, panel)
+  let edit = { ...message, url: 'https://example.com/other' }
+  send(edit, sender)
+  await vi.waitFor(() => {
+    expect(saved).toEqual({ entries: [expect.objectContaining({ url: message.url })], muted: ['example.com'] })
+  })
+  let { answer } = send({ type: 'undo' }, panel)
+  send(edit, sender)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalledWith(true)
+    expect(saved).toEqual({ entries: [expect.anything(), expect.anything()], muted: [] })
+  })
+})
+
+test('a site is tracked again once it is unmuted from the panel', async () => {
+  saved = { muted: ['example.com', 'old.example'] }
+  await import('./index')
+  send(message, sender)
+  let { answer } = send({ type: 'unmute', site: 'example.com' }, panel)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalledWith(true)
+  })
+  expect(saved).toEqual({ entries: [], muted: ['old.example'] })
+  send(message, sender)
+  await vi.waitFor(() => {
+    expect(saved.entries).toHaveLength(1)
+  })
+})
+
+test('the panel is told when a form could not be taken off the list', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  await import('./index')
+  send(message, sender)
+  await vi.waitFor(() => {
+    expect(saved.entries).toHaveLength(1)
+  })
+  set.mockRejectedValueOnce(new Error('storage is not working'))
+  let { answer } = send({ type: 'remove', url: message.url, as: 'done' }, panel)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalledWith(false)
+  })
+  expect(saved.entries).toHaveLength(1)
+  // The panel shows this one itself, and nothing in the list is out of date.
+  expect(session).toEqual({})
+})
+
+test('a web page cannot take its own form off the list', async () => {
+  let report = vi.spyOn(console, 'error').mockReturnValue()
+  await import('./index')
+  send(message, sender)
+  expect(send({ type: 'remove', url: message.url, as: 'done' }, sender).answersLater).toBe(false)
+  expect(report).toHaveBeenCalledOnce()
+  // Answered only after the changes before it, so a removal would have happened by then.
+  let { answer } = send({ type: 'start-again' }, panel)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalled()
+  })
+  expect(saved.entries).toHaveLength(1)
 })
 
 test('the toolbar icon opens the side panel', async () => {

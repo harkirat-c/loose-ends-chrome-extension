@@ -45,3 +45,15 @@
 **A failed save is noted in session storage.** Local storage was rejected because it may be the thing that is full. The note stays until a change is really saved, so closing the tab doesn't hide it.
 
 **Change the list in place when it updates.** Redrawing it each time was simpler, but it drops keyboard focus. A library such as lit-html was rejected because about 40 lines cover what the panel needs.
+
+**Know the panel by its origin.** Commands such as taking a form off the list must not work from a web page. Checking that a message comes from no tab was rejected, because the panel can also be opened in one. Chrome fills in the origin itself, so a page can't fake it.
+
+**The panel opens tabs itself.** Sending this through the service worker was rejected, because a new tab would open in whichever window was used last instead of the one the panel is in. It changes nothing in the list, so it doesn't need the save queue.
+
+**Animate the knot and the snip with CSS.** An animation library was rejected because every tail and the knot are drawn with the same number of curves, so CSS can turn one into the other. With reduced motion on, the form simply goes.
+
+**Mark a removed form instead of moving it.** Keeping a separate copy for undo was rejected, because it would miss tabs that close in the meantime and need two writes that could half fail. Deleting it exactly on time would need the `alarms` permission, so it goes with the first change after ten minutes instead.
+
+**Skip muted sites in the service worker, not on the page.** Telling the content script would mean letting it read the muted sites, and it runs inside pages that shouldn't see them. The cost is a few messages that are thrown away.
+
+**Always show muted sites, at the bottom of the panel.** A settings page was rejected because one short list doesn't need its own page. Hiding it behind a toggle was rejected because a site muted by mistake would be easy to forget. It only appears once a site is muted.

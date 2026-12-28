@@ -1,10 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import html from './index.html?raw'
 
-let get = vi.fn<() => Promise<{ entries?: unknown }>>()
+let get = vi.fn<() => Promise<{ entries?: unknown; muted?: unknown }>>()
 let getSession = vi.fn<() => Promise<{ saveFailed?: boolean }>>()
 let sendMessage = vi.fn<(message: unknown) => Promise<boolean>>()
+let createTab = vi.fn<(options: { url: string }) => Promise<void>>()
 let storageChanged: () => void
+let motions: { finished: Promise<unknown> }[]
 
 beforeEach(() => {
   vi.resetModules()
@@ -12,8 +14,13 @@ beforeEach(() => {
   get.mockReset()
   getSession.mockReset().mockResolvedValue({})
   sendMessage.mockReset().mockResolvedValue(true)
+  createTab.mockReset().mockResolvedValue()
+  motions = []
+  // jsdom has no animations.
+  Object.assign(Element.prototype, { getAnimations: () => motions })
   vi.stubGlobal('chrome', {
     runtime: { sendMessage },
+    tabs: { create: createTab },
     storage: {
       local: { get },
       session: { get: getSession },
@@ -203,4 +210,173 @@ test('a new problem gets its own button', async () => {
   button?.click()
   expect(button?.textContent).toBe('Try again')
   expect(sendMessage).not.toHaveBeenCalled()
+})
+
+test('jumping back opens the form and keeps focus on its button', async () => {
+  get.mockResolvedValue({ entries: [form] })
+  await import('./index')
+  let button = await waitForHeading('1 form left hanging')
+  button?.focus()
+  button?.click()
+  await vi.waitFor(() => {
+    expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: form.url })
+  })
+  expect(document.activeElement).toBe(button)
+  expect(document.querySelector('.notice')).toBeNull()
+})
+
+test('says when a form can’t be opened, until one can', async () => {
+  let report = vi.spyOn(console, 'error').mockReturnValue()
+  get.mockResolvedValue({ entries: [form] })
+  createTab.mockRejectedValueOnce(new Error('no window'))
+  await import('./index')
+  let button = await waitForHeading('1 form left hanging')
+  button?.click()
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be opened')
+  })
+  expect(report).toHaveBeenCalledOnce()
+
+  button?.click()
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
+})
+
+function press(label: string) {
+  let row = document.querySelector('li')
+  let button = [...(row?.querySelectorAll('button') ?? [])].find((button) => button.textContent === label)
+  button?.focus()
+  button?.click()
+  return row
+}
+
+test.each([
+  ['Done', 'done'],
+  ['Dismiss', 'dismissed'],
+])('%s takes a form off the list once its thread has ended', async (label, ending) => {
+  let ended: (value?: unknown) => void = () => undefined
+  motions = [{ finished: new Promise((resolve) => (ended = resolve)) }]
+  get.mockResolvedValueOnce({ entries: [form] }).mockResolvedValue({ entries: [] })
+  await import('./index')
+  await waitForHeading('1 form left hanging')
+  let row = press(label)
+  // Saved right away, so closing the panel early doesn't undo it.
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'remove', url: form.url, as: ending })
+  storageChanged()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(row?.isConnected).toBe(true)
+  expect(row?.className).toBe(ending)
+
+  ended()
+  await waitForHeading('No forms left hanging')
+  expect(row?.isConnected).toBe(false)
+  expect(document.activeElement).toBe(document.querySelector('h1'))
+})
+
+test.each([
+  ['the save fails', () => Promise.resolve(false)],
+  ['the service worker does not answer', () => Promise.reject(new Error('no answer'))],
+])('a form comes back, with the reason, if %s', async (_, answer) => {
+  let report = vi.spyOn(console, 'error').mockReturnValue()
+  get.mockResolvedValue({ entries: [form] })
+  sendMessage.mockImplementationOnce(answer)
+  await import('./index')
+  await waitForHeading('1 form left hanging')
+  let row = press('Done')
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be taken off')
+  })
+  expect(row?.isConnected).toBe(true)
+  expect(row?.classList).not.toContain('done')
+  expect(report).toHaveBeenCalledOnce()
+})
+
+test('undo is still offered when the panel is opened again, and brings the form back', async () => {
+  let removed = { as: 'dismissed', at: Date.now() }
+  get.mockResolvedValueOnce({ entries: [{ ...form, removed }] }).mockResolvedValue({ entries: [form] })
+  await import('./index')
+  let button = await waitForHeading('No forms left hanging')
+  expect(button?.textContent).toBe('Undo')
+  button?.focus()
+  button?.click()
+  await waitForHeading('1 form left hanging')
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'undo' })
+  expect(document.querySelector('.undo')).toBeNull()
+  expect(document.activeElement).toBe(document.querySelector('h1'))
+})
+
+test('says when undoing fails, and still offers it', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  get.mockResolvedValue({ entries: [{ ...form, removed: { as: 'done', at: Date.now() } }] })
+  sendMessage.mockResolvedValue(false)
+  await import('./index')
+  let button = await waitForHeading('No forms left hanging')
+  button?.click()
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be undone')
+  })
+  expect(button?.isConnected).toBe(true)
+})
+
+test('moving focus to the heading does not scroll a long list back to the top', async () => {
+  get.mockResolvedValueOnce({ entries: [form] }).mockResolvedValue({ entries: [] })
+  await import('./index')
+  await waitForHeading('1 form left hanging')
+  let focus = vi.spyOn(HTMLElement.prototype, 'focus')
+  press('Done')
+  focus.mockClear()
+  await waitForHeading('No forms left hanging')
+  expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
+})
+
+test('muting pulls out the thread of every form on the site, and says if it fails', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  let urls = [form.url, 'https://www.a.example/other', 'https://b.example/']
+  get.mockResolvedValue({ entries: urls.map((url) => ({ ...form, url })) })
+  sendMessage.mockResolvedValue(false)
+  await import('./index')
+  await waitForHeading('3 forms left hanging')
+  press('Mute site')
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'remove', url: form.url, as: 'muted' })
+  expect([...document.querySelectorAll('li')].map((row) => row.className)).toEqual(['muted', 'muted', ''])
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be muted')
+  })
+  expect(document.querySelectorAll('li.muted')).toHaveLength(0)
+})
+
+test('muting works while another site is already muted', async () => {
+  get.mockResolvedValue({ entries: [form], muted: ['old.example'] })
+  await import('./index')
+  await waitForHeading('1 form left hanging')
+  let row = press('Mute site')
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'remove', url: form.url, as: 'muted' })
+  expect([...document.querySelectorAll('li.muted')]).toEqual([row])
+})
+
+test('unmuting takes a site off the muted list and moves focus to the heading', async () => {
+  get.mockResolvedValue({ muted: ['a.example', 'b.example'] })
+  await import('./index')
+  await waitForHeading('No forms left hanging')
+  get.mockResolvedValue({ muted: ['b.example'] })
+  press('Unmute')
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'unmute', site: 'a.example' })
+  await vi.waitFor(() => {
+    expect([...document.querySelectorAll('li p')].map((name) => name.textContent)).toEqual(['b.example'])
+  })
+  expect(document.activeElement).toBe(document.querySelector('h1'))
+})
+
+test('says when unmuting fails, and keeps the site listed', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  get.mockResolvedValue({ muted: ['a.example'] })
+  sendMessage.mockResolvedValue(false)
+  await import('./index')
+  await waitForHeading('No forms left hanging')
+  let row = press('Unmute')
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be unmuted')
+  })
+  expect(row?.isConnected).toBe(true)
 })

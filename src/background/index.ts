@@ -1,28 +1,37 @@
-import { leaveAllTabs, leaveTab, recordEdit, type Entries } from '../shared/entries'
-import { isStartAgain, readEdit, readLeave, type Sender } from '../shared/messages'
+import { readCommand, readEdit, readLeave, type Command, type Sender } from '../shared/messages'
+import {
+  applyEdit,
+  applyLeave,
+  applyRemoval,
+  applyRestart,
+  applyUndo,
+  applyUnmute,
+  type Saved,
+} from '../shared/saved'
 import { setSaveFailed } from '../shared/storage'
-import { deleteDamagedList, lockStorage, updateEntries } from './store'
+import { deleteDamagedList, lockStorage, updateSaved } from './store'
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, answer) => {
-  if (isStartAgain(message, sender, chrome.runtime.id)) {
-    void settle(deleteDamagedList()).then(answer)
+  let command = readCommand(message, sender, chrome.runtime.id)
+  if (command) {
+    void settle(run(command)).then(answer)
     // Tells Chrome that the answer will come later.
     return true
   }
   let change = toChange(message, sender)
   // The message itself is not logged, because it could hold something private.
-  if (change) save(change)
+  if (change) void save(change)
   else console.error('Ignored a message that did not look right')
   return false
 })
 
 // A closing page can't always send its last message, so the tab closing is checked too.
 chrome.tabs.onRemoved.addListener((tab) => {
-  save((entries) => leaveTab(entries, tab))
+  void save((saved) => applyLeave(saved, tab))
 })
 
 chrome.runtime.onStartup.addListener(() => {
-  save(leaveAllTabs)
+  void save(applyRestart)
 })
 
 lockStorage().catch(report('Could not lock the saved list away from web pages'))
@@ -31,19 +40,28 @@ chrome.sidePanel
   .setPanelBehavior({ openPanelOnActionClick: true })
   .catch(report('Could not make the toolbar icon open the side panel'))
 
+function run(command: Command): Promise<boolean> {
+  if (command.type === 'start-again') return deleteDamagedList()
+  if (command.type === 'undo') return updateSaved(applyUndo)
+  if (command.type === 'unmute') return updateSaved((saved) => applyUnmute(saved, command.site))
+  let { url, as } = command
+  return updateSaved((saved) => applyRemoval(saved, url, as, Date.now()))
+}
+
 function toChange(message: unknown, sender: Sender) {
   let edit = readEdit(message, sender, Date.now())
-  if (edit) return (entries: Entries) => recordEdit(entries, edit)
+  if (edit) return (saved: Saved) => applyEdit(saved, edit)
   let tab = readLeave(message, sender)
-  if (tab !== undefined) return (entries: Entries) => leaveTab(entries, tab)
+  if (tab !== undefined) return (saved: Saved) => applyLeave(saved, tab)
   return undefined
 }
 
-function save(change: (entries: Entries) => Entries) {
-  void settle(updateEntries(change))
+/** Saves a change nobody is waiting for. If that fails, the panel says so when it is next open. */
+async function save(change: (saved: Saved) => Saved) {
+  if (!(await settle(updateSaved(change)))) await rememberFailed(true)
 }
 
-/** Waits for a save, remembers whether it failed so the panel can say so, and returns if it worked. */
+/** Waits for a save and returns whether it worked. */
 async function settle(saving: Promise<boolean>): Promise<boolean> {
   try {
     // If nothing had to be written, an earlier failure still stands.
@@ -51,7 +69,6 @@ async function settle(saving: Promise<boolean>): Promise<boolean> {
     return true
   } catch (error) {
     report('Could not save the list')(error)
-    await rememberFailed(true)
     return false
   }
 }
