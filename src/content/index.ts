@@ -7,14 +7,14 @@ import type {
 } from '../shared/messages'
 import { isField } from './fields'
 import { cameFrom, hasError, hasForm, looksFinished, watchLook } from './outcome'
-import { closesDialog, opensHere } from './submit'
+import { closesDialog, formOf } from './submit'
 import { createTracker, shouldSend, type Progress } from './tracker'
 import { watch } from './watch'
 
 let { edited, isListed, countAnswers } = createTracker()
 let last: Progress | undefined
 
-/** A form the page is sending itself, so there may be no next page to show whether it worked. */
+/** A form that was sent, but may never lead to a next page that shows whether it worked. */
 type Sending = { url: string; button: Element | null; looksSent: () => boolean; stop: () => void }
 let sending: Sending | undefined
 
@@ -27,6 +27,7 @@ let showsForm = false
 // Listening on the window first means a page can't stop the event before it gets here.
 addEventListener('input', onInput, { capture: true, passive: true })
 addEventListener('submit', onSubmit, { capture: true })
+navigation.addEventListener('navigate', onNavigate)
 addEventListener('pointerdown', onTouch, { capture: true, passive: true })
 addEventListener('keydown', onTouch, { capture: true, passive: true })
 addEventListener('pagehide', onLeave)
@@ -58,11 +59,22 @@ function onSubmit(event: SubmitEvent) {
   // Worked out now, because the page may clear the form or change its address next.
   let url = last?.url ?? location.href
   let looksSent = watchLook(form, () => countAnswers(form))
-  // By then the page has had its turn, and may have stopped the submit to handle it itself.
+  settle()
+  sending = { url, button, looksSent, stop: watch(looksSent, onSent) }
+}
+
+/** Chrome is about to load a form's answer here, even if the page sent it with `form.submit()`. */
+function onNavigate(event: NavigateEvent) {
+  // The event also holds the answers themselves, in `formData`. They are never read.
+  let form = formOf(event.sourceElement)
+  if (!event.isTrusted || !form || !isListed(form)) return
+  let url = last?.url ?? location.href
+  // By then the page has had its turn, and may have stopped this to fetch the answer itself.
   setTimeout(() => {
+    if (event.defaultPrevented || navigation.transition) return
     settle()
-    if (!event.defaultPrevented && opensHere(form, button)) sendSubmit(url)
-    else sending = { url, button, looksSent, stop: watch(looksSent, onSent) }
+    stopWatching()
+    sendSubmit(url)
   })
 }
 

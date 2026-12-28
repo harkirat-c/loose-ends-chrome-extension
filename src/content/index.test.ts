@@ -13,7 +13,14 @@ beforeEach(async () => {
   vi.stubGlobal('addEventListener', (name: string, listener: (event: Event) => void) => {
     listeners[name] = listener
   })
-  vi.stubGlobal('navigation', { activation: null, currentEntry: { id: 'visit-1' } })
+  vi.stubGlobal('navigation', {
+    activation: null,
+    transition: null,
+    currentEntry: { id: 'visit-1' },
+    addEventListener: (name: string, listener: (event: Event) => void) => {
+      listeners[name] = listener
+    },
+  })
   // jsdom has no layout, so anything on the page counts as shown.
   Object.assign(Element.prototype, {
     checkVisibility(this: Element) {
@@ -84,6 +91,14 @@ function submit(
   let form = document.querySelector('form')
   let event = { isTrusted: true, defaultPrevented: false, submitter: null, composedPath: () => [form] }
   listeners['submit']?.(Object.assign(event, changes))
+  // Chrome only goes to the next page if the page let it.
+  if (!event.defaultPrevented) navigate(form)
+}
+
+/** What Chrome reports when a form is about to load its answer here, even after `form.submit()`. */
+function navigate(sourceElement: Element | null, changes = {}) {
+  let event = { isTrusted: true, defaultPrevented: false, sourceElement }
+  listeners['navigate']?.(Object.assign(event, changes) as unknown as Event)
   return event
 }
 
@@ -97,9 +112,59 @@ test('says when you submit the form you filled in', async () => {
   })
 })
 
+test('says when the page sends the form with no submit event', async () => {
+  type('a', 'x')
+  navigate(document.querySelector('form'))
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith(submitted)
+  })
+})
+
+test('never reads the answers that Chrome hands over with a submit', async () => {
+  let read = vi.fn()
+  type('a', 'x')
+  let event = Object.defineProperty({}, 'formData', { get: read, enumerable: false })
+  Object.assign(event, { isTrusted: true, sourceElement: document.querySelector('form') })
+  listeners['navigate']?.(event as Event)
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith(submitted)
+  })
+  expect(read).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['a link', () => document.createElement('a')],
+  ['a script', () => null],
+  ['another form', () => document.createElement('form')],
+])('going to another page because of %s sends nothing', async (_, source) => {
+  type('a', 'x')
+  navigate(source())
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('an answer the page fetches itself is watched, not waited for', async () => {
+  type('a', 'x')
+  Object.assign(navigation, { transition: {} })
+  navigate(document.querySelector('form'))
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('a form hidden while the next page loads is left for that page to settle', () => {
+  sendByScript()
+  navigate(document.querySelector('form'))
+  vi.advanceTimersByTime(0)
+  document.body.replaceChildren('One moment')
+  vi.advanceTimersByTime(5000)
+  leave()
+  expect(sendMessage).toHaveBeenCalledWith(submitted)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+})
+
 test('waits for the page to have its say before counting a submit', async () => {
   type('a', 'x')
-  let event = submit()
+  let event = navigate(document.querySelector('form'))
   event.defaultPrevented = true
   await new Promise((resolve) => setTimeout(resolve))
   expect(sendMessage).not.toHaveBeenCalledWith(submitted)
@@ -107,7 +172,8 @@ test('waits for the page to have its say before counting a submit', async () => 
 
 test('ignores a submit event faked by a script', async () => {
   type('a', 'x')
-  submit({ isTrusted: false })
+  submit({ isTrusted: false, defaultPrevented: true })
+  navigate(document.querySelector('form'), { isTrusted: false })
   await new Promise((resolve) => setTimeout(resolve))
   expect(sendMessage).not.toHaveBeenCalledWith(submitted)
 })

@@ -73,3 +73,5 @@
 **Watch the form, not the network.** Seeing whether a site's own request worked would need the `webRequest` permission or code inside the page. Both were rejected as too intrusive. What happens to the form says nearly as much, and anything unclear stays listed.
 
 **Stop watching once you do something else.** Counting any form that disappears was rejected, because closing a pop-up form after an error looks the same as sending it.
+
+**Let Chrome say which form was sent.** Working it out from the form's target, method and address was built first, then dropped. Chrome's `navigate` event covers all of that, and `form.submit()` too, which gives no submit event. Replacing `form.submit()` with our own version was rejected, because it means running code inside the page.

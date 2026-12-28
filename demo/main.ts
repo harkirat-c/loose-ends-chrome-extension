@@ -65,3 +65,7 @@ scripted?.addEventListener('submit', (event) => {
   let choice = event.submitter?.getAttribute('value') ?? ''
   setTimeout(() => answers[choice]?.(scripted), answerTime)
 })
+
+document.querySelector('#direct')?.addEventListener('click', () => {
+  scripted?.submit()
+})

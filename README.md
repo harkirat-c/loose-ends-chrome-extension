@@ -26,7 +26,7 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 `src/content/tracker.ts` counts the fields you filled in. It looks at a value only to see whether it is empty, and it ignores typing faked by scripts. If a tracked form turns out to be a login, payment or code form, it is forgotten.
 
-When a form is submitted, `src/content/submit.ts` checks that its answer will load in the same tab. If so, the form is marked as submitted, but it stays on the list, because the submit may still fail.
+When a form is about to load its answer in the same tab, Chrome tells the page's scripts which form it was, even if the site sent it with `form.submit()`. The form is then marked as submitted, but it stays on the list, because that may still fail.
 
 The next page in that tab settles it. A second after any page loads, `src/content/outcome.ts` tells the service worker which site led to it and whether it looks like the end: it loaded without an error and shows no error message or other form to fill in. If the form's own page or site led there within a minute, the form is marked done, and you can undo that. If anything is unclear, the form stays listed.
 
@@ -69,6 +69,8 @@ Every page also tells the service worker that it has loaded, so a submit can be 
 
 While a site is sending a form, it also notices that you clicked or pressed a key, but never looks at which key.
 
+When a form is sent, Chrome offers its contents to every script on the page. They are never read, and a lint rule forbids it.
+
 It never saves or logs what you type, and it makes no network requests. Chrome cannot enable it in incognito.
 
 | Permission | Why |
@@ -83,7 +85,7 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 ## Known limits
 - A form that a site sends with JavaScript stays listed if the form is still there with your answers in it, or if you had to confirm in a dialog first.
 - If such a form disappears for a few seconds with no spinner and then comes back with an error, it is marked done too early. Undo brings it back, and so does editing it.
-- Forms sent by a script with no submit event aren't noticed yet.
+- If a site copies your answers into another form and sends that one, or sends them from a button with no submit event and no new page, the form stays listed.
 - A form your browser sends stays listed if its answer opens in a new tab, takes over a minute, shows any other form to fill in, or is closed within a second.
 - Problem pages are recognised by their status, their error styling, or English words in the title or main heading. One with none of these is taken as success. Undo brings the form back.
 - A page about errors, or one that shows an unrelated error, keeps a sent form listed.

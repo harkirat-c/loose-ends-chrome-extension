@@ -4,6 +4,7 @@ import tseslint from 'typescript-eslint'
 
 let noHtml = 'Page titles and URLs are untrusted. Use textContent.'
 let noNetwork = 'Loose Ends makes no network requests.'
+let noAnswers = 'Loose Ends never reads what is sent.'
 
 export default defineConfig(globalIgnores(['dist']), js.configs.recommended, {
   files: ['**/*.ts'],
@@ -23,6 +24,7 @@ export default defineConfig(globalIgnores(['dist']), js.configs.recommended, {
         name,
         message: noNetwork,
       })),
+      { name: 'FormData', message: noAnswers },
     ],
     'no-restricted-properties': [
       'error',
@@ -31,6 +33,7 @@ export default defineConfig(globalIgnores(['dist']), js.configs.recommended, {
         message: noHtml,
       })),
       { property: 'sendBeacon', message: noNetwork },
+      { property: 'formData', message: noAnswers },
     ],
   },
 })

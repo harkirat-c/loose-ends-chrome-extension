@@ -60,7 +60,7 @@
         <button formaction="/problem">Send, and get a problem page</button>
       </form>
 
-      <form id="scripted">
+      <form id="scripted" method="post">
         <h2>Sent with JavaScript</h2>
         <label>Name <input name="name" /></label>
         <label>Email <input name="email" /></label>
@@ -69,6 +69,7 @@
         <button value="slow">Send slowly, then fail</button>
         <button value="refuse">Send, and get an error</button>
         <button value="move">Send, and open the next page</button>
+        <button type="button" id="direct">Send with no submit event</button>
       </form>
 
       <form method="post">
