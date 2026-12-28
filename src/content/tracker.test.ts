@@ -2,9 +2,9 @@ import { expect, test } from 'vitest'
 import { isField, type Field } from './fields'
 import { createTracker, shouldSend } from './tracker'
 
-function show(html: string) {
+function show(html: string, parent: Element = document.body) {
   let page = new DOMParser().parseFromString(html, 'text/html')
-  document.body.replaceChildren(...page.body.childNodes)
+  parent.replaceChildren(...page.body.childNodes)
 }
 
 function find(name: string): Field {
@@ -176,4 +176,53 @@ test.each([
   let last = { url: 'https://example.com/a', filled: 2, at: 1000 }
   expect(shouldSend(last, { ...last, ...change })).toBe(expected)
   expect(shouldSend(undefined, last)).toBe(true)
+})
+
+let loose = '<main><input name="a"><input name="b"><button>Send</button></main>'
+
+test('counts fields with no form, if a button there sends them', () => {
+  show(loose)
+  let { edited, isListed } = createTracker()
+  edited(type('a'))
+  expect(edited(type('b'))).toBe(2)
+  expect(isListed(document.querySelector('main') ?? document.body)).toBe(true)
+
+  show('<main><input name="a"><input name="b"></main>')
+  expect(createTracker().edited(type('a'))).toBeUndefined()
+})
+
+test('fields with no form that give way to others are a different form', () => {
+  show(loose)
+  let main = document.querySelector('main') ?? document.body
+  let { edited, isListed } = createTracker()
+  edited(type('a'))
+  edited(type('b'))
+  show('<input name="x"><input name="y"><button>Save</button>', main)
+  expect(isListed(main)).toBe(false)
+  expect(edited(type('x'))).toBe(1)
+})
+
+test('a login with no form stays skipped, but what replaces it does not', () => {
+  show('<main><input name="user"><input name="p" type="password"><button>Log in</button></main>')
+  let main = document.querySelector('main') ?? document.body
+  let { edited, isListed } = createTracker()
+  expect(edited(type('user'))).toBeUndefined()
+  find('p').setAttribute('type', 'text')
+  main.append(Object.assign(document.createElement('input'), { name: 'extra' }))
+  document.querySelector('button')?.replaceChildren('Send')
+  for (let name of ['user', 'p', 'extra']) expect(edited(type(name))).toBeUndefined()
+  expect(isListed(main)).toBe(false)
+
+  show('<input name="a"><input name="b"><button>Send</button>', main)
+  expect(edited(type('a'))).toBe(1)
+})
+
+test('does not count the password in a sign-up with no form', () => {
+  show(loose)
+  document.querySelector('main')?.append(
+    Object.assign(document.createElement('input'), { name: 'p', autocomplete: 'new-password' }),
+  )
+  let { edited } = createTracker()
+  expect(edited(type('p'))).toBeUndefined()
+  expect(edited(type('a'))).toBe(1)
 })

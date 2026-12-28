@@ -75,3 +75,7 @@
 **Stop watching once you do something else.** Counting any form that disappears was rejected, because closing a pop-up form after an error looks the same as sending it.
 
 **Let Chrome say which form was sent.** Working it out from the form's target, method and address was built first, then dropped. Chrome's `navigate` event covers all of that, and `form.submit()` too, which gives no submit event. Replacing `form.submit()` with our own version was rejected, because it means running code inside the page.
+
+**Group loose fields by the part of the page they are in.** Guessing the smallest box around them was rejected, because it could split a card number from the address beside it and track half a checkout. A large group is more likely to be skipped than to hide something sensitive.
+
+**Loose fields need a button that sends them.** Tracking any two fields was rejected, because filters, settings and editors would fill the list. The cost is that the button's words must be in English.

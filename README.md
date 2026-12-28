@@ -24,6 +24,8 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 `src/content/forms.ts` then decides whether the whole form may be tracked. It skips logins, payments, one-time codes, searches and forms with fewer than two ordinary fields. It uses the fields, the buttons and the form's own name and address.
 
+Some sites don't put a `<form>` around their fields. `src/content/groups.ts` then groups the fields by the part of the page they are in: a dialog, the main part or the whole page. They are tracked only if a button there says something like "Send", "Save" or "Next", so most filters and toggles stay off the list. Fields in the page's header, menu, sidebar or footer are left out.
+
 `src/content/tracker.ts` counts the fields you filled in. It looks at a value only to see whether it is empty, and it ignores typing faked by scripts. If a tracked form turns out to be a login, payment or code form, it is forgotten.
 
 When a form is about to load its answer in the same tab, Chrome tells the page's scripts which form it was, even if the site sent it with `form.submit()`. The form is then marked as submitted, but it stays on the list, because that may still fail.
@@ -32,7 +34,7 @@ The next page in that tab settles it. A second after any page loads, `src/conten
 
 If the next page shows a form, the site may have sent yours back to be fixed. The form then counts as open in that tab again, and fixing it updates the same item, even if its address is now different. The item keeps its first link, because an answer page often can't be opened again.
 
-Many sites send a form with their own JavaScript instead, so no new page loads. `src/content/watch.ts` then checks the form every second for up to a minute. The form is marked done once it has gone or been emptied, with no error, spinner or new form in its place. If you click or type something else first, it stops watching, because closing a dialog would look the same. If the page moves on by itself, the next page settles it as above.
+Many sites send a form with their own JavaScript instead, so no new page loads. It may start with a submit, or only with a click on a button that says something like "Send". `src/content/watch.ts` then checks the form every second for up to a minute. The form is marked done once it has gone or been emptied, with no error, spinner or new form in its place. If you click or type something else first, it stops watching, because closing a dialog would look the same. If the page moves on by itself, the next page settles it as above.
 
 `src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
 
@@ -85,13 +87,18 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 ## Known limits
 - A form that a site sends with JavaScript stays listed if the form is still there with your answers in it, or if you had to confirm in a dialog first.
 - If such a form disappears for a few seconds with no spinner and then comes back with an error, it is marked done too early. Undo brings it back, and so does editing it.
-- If a site copies your answers into another form and sends that one, or sends them from a button with no submit event and no new page, the form stays listed.
+- If a site copies your answers into another form and sends that one, the form stays listed.
+- Fields with no `<form>` need a button with English words such as "Send" or "Next" to be tracked. Links that look like buttons don't count.
+- Without a submit event, a form is only marked done if you click a button with words such as "Send". Pressing Enter, or a button such as "Next", leaves it listed.
+- A page with loose fields and such a button may be listed even if it isn't a form, such as a settings page. You can dismiss it or mute the site.
+- If a form with no `<form>` swaps its fields for the next step's, only the new ones are counted. It leaves the list until you fill in two of them.
+- All loose fields in one part of a page count as one form, so a login or payment among them means none are tracked.
 - A form your browser sends stays listed if its answer opens in a new tab, takes over a minute, shows any other form to fill in, or is closed within a second.
 - Problem pages are recognised by their status, their error styling, or English words in the title or main heading. One with none of these is taken as success. Undo brings the form back.
 - A page about errors, or one that shows an unrelated error, keeps a sent form listed.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
 - If you leave a form and come back, only the fields you edit after coming back are counted.
-- Only forms built with a `<form>` element are tracked, and not those inside iframes.
+- Forms inside iframes aren't tracked.
 - Page titles are saved as they are, so a title that contains personal info would be too.
 - Sensitive fields with no type or autofill hint are recognised by English names and labels only. The same goes for form buttons.
 - Some short sign-up forms look the same as logins, so they are skipped.

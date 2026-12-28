@@ -352,3 +352,44 @@ test('reports a failure without what was typed', async () => {
   })
   expect(JSON.stringify(report.mock.calls)).not.toContain('SECRET')
 })
+
+/** Fills in fields with no form around them, then clicks a button beside them. */
+function clickLoose(text = 'Send', isTrusted = true) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  let main = document.createElement('main')
+  main.append(...document.querySelectorAll('input'))
+  let button = Object.assign(document.createElement('button'), { textContent: text })
+  main.append(button, Object.assign(document.createElement('button'), { textContent: 'Submit' }))
+  document.body.replaceChildren(main)
+  type('a', 'x')
+  touch(button)
+  listeners['click']?.({ isTrusted, composedPath: () => [button] } as unknown as Event)
+  return main
+}
+
+test('fields with no form are finished once you send them and they go', () => {
+  let main = clickLoose()
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+  main.replaceChildren('Thanks')
+  vi.advanceTimersByTime(2000)
+  expect(sendMessage).toHaveBeenLastCalledWith(finished)
+})
+
+test('fields with no form are settled by the next page, if there is one', () => {
+  clickLoose()
+  leave()
+  expect(sendMessage.mock.calls.slice(-2)).toEqual([[submitted], [{ type: 'leave' }]])
+})
+
+test.each([
+  ['Close', true],
+  ['Next', true],
+  ['Send', false],
+])('fields that go after a click on "%s" (real: %s) are not taken as sent', (text, isTrusted) => {
+  clickLoose(text, isTrusted).replaceChildren()
+  vi.advanceTimersByTime(5000)
+  leave()
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})

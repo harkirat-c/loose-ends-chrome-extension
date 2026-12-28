@@ -1,9 +1,10 @@
 import { formKind, type FormKind } from './forms'
+import { formFor, partsOf, type Form } from './groups'
 
 type Load = Pick<PerformanceNavigationTiming, 'type' | 'responseStatus'>
 
 // Any of these means there is more to do. Searches and one-field newsletter forms are on every page.
-let unfinished = new Set<FormKind>(['trackable', 'login', 'payment', 'code'])
+let unfinished = new Set<FormKind>(['trackable', 'widget', 'login', 'payment', 'code'])
 
 // Sites write class names in English, whatever language the page is in.
 let errorParts = '[class*="error" i], [class*="invalid" i], [class*="alert-danger" i]'
@@ -28,19 +29,23 @@ export function hasForm(): boolean {
  * Remembers how the page looks as it sends a form itself. The function it gives back tells whether
  * that seems to have worked: the form has gone or been emptied, and nothing else needs doing.
  */
-export function watchLook(form: HTMLFormElement, countAnswers: () => number): () => boolean {
-  let before = new Set(shownForms())
+export function watchLook(form: Form, countAnswers: () => number): () => boolean {
+  let parts = partsOf(form)
+  let before = new Set([...parts, ...shownForms().flatMap(partsOf)])
+  let isShown = () => parts.some((part) => part.checkVisibility())
+  // The last step of a form may hide the fields of the steps before it.
+  let wasShown = isShown()
   let hadAnswers = countAnswers() > 0
   return () => {
-    let isGone = !form.isConnected || !form.checkVisibility()
+    let isGone = !parts.some((part) => part.isConnected) || (wasShown && !isShown())
     let isEmptied = hadAnswers && countAnswers() === 0
     if (!isGone && !isEmptied) return false
-    let added = shownForms().filter((other) => !before.has(other))
+    let added = shownForms().filter((other) => partsOf(other).some((part) => !before.has(part)))
     return !hasError() && shown(busyParts).length === 0 && !added.some(isUnfinished)
   }
 }
 
-function isUnfinished(form: HTMLFormElement): boolean {
+function isUnfinished(form: Form): boolean {
   return unfinished.has(formKind(form))
 }
 
@@ -52,8 +57,10 @@ export function hasError(): boolean {
 }
 
 /** A form that is still fading in counts as shown. */
-function shownForms(): HTMLFormElement[] {
-  return [...document.querySelectorAll('form')].filter((form) => form.checkVisibility())
+function shownForms(): Form[] {
+  let parts = [...document.querySelectorAll('form, input, select, textarea')]
+  let forms = parts.filter((part) => part.checkVisibility()).map(formFor)
+  return [...new Set(forms)].filter((form) => form !== null)
 }
 
 function shownTexts(selector: string): string[] {

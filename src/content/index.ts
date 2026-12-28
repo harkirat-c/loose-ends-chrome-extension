@@ -6,8 +6,9 @@ import type {
   SubmitMessage,
 } from '../shared/messages'
 import { isField } from './fields'
+import { formFor, type Form } from './groups'
 import { cameFrom, hasError, hasForm, looksFinished, watchLook } from './outcome'
-import { closesDialog, formOf } from './submit'
+import { closesDialog, formOf, sendButton } from './submit'
 import { createTracker, shouldSend, type Progress } from './tracker'
 import { watch } from './watch'
 
@@ -27,6 +28,7 @@ let showsForm = false
 // Listening on the window first means a page can't stop the event before it gets here.
 addEventListener('input', onInput, { capture: true, passive: true })
 addEventListener('submit', onSubmit, { capture: true })
+addEventListener('click', onClick, { capture: true, passive: true })
 navigation.addEventListener('navigate', onNavigate)
 addEventListener('pointerdown', onTouch, { capture: true, passive: true })
 addEventListener('keydown', onTouch, { capture: true, passive: true })
@@ -54,7 +56,18 @@ function onSubmit(event: SubmitEvent) {
   let form = event.composedPath()[0]
   if (!event.isTrusted || !(form instanceof HTMLFormElement)) return
   let button = event.submitter
-  if (!isListed(form) || closesDialog(form, button)) return
+  if (isListed(form) && !closesDialog(form, button)) startWatching(form, button)
+}
+
+/** Many sites send a form when you click a button, with no submit event or even no `<form>`. */
+function onClick(event: Event) {
+  let button = sendButton(event.composedPath())
+  if (!event.isTrusted || !button) return
+  let form = formFor(button)
+  if (form && isListed(form)) startWatching(form, button)
+}
+
+function startWatching(form: Form, button: Element | null) {
   sending?.stop()
   // Worked out now, because the page may clear the form or change its address next.
   let url = last?.url ?? location.href

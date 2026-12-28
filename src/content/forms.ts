@@ -7,9 +7,13 @@ import {
   toWords,
   type Field,
 } from './fields'
+import { controlsOf, type Form } from './groups'
 
-/** Only `trackable` forms may be saved. */
-export type FormKind = 'trackable' | 'login' | 'payment' | 'code' | 'search' | 'short'
+/**
+ * Only `trackable` forms may be saved. A `widget` is a set of fields with no `<form>` and no button
+ * to send them, such as filters or settings.
+ */
+export type FormKind = 'trackable' | 'login' | 'payment' | 'code' | 'search' | 'short' | 'widget'
 
 let minFields = 2
 // Logins and searches rarely ask you to type more than this besides the password or search term.
@@ -21,15 +25,20 @@ let payWords = /\b(pay|payment|checkout|purchase|buy now|place order|donate)\b/
 let loginWords = /\b(log|sign) ?(in|on)\b/
 let signUpWords = /\b(sign ?up|register|registration|create|join)\b/
 let searchWords = /^(search|filter|find(?! out))\b/
+let sendWords =
+  /\b(submit|send|apply|save|finish|confirm|register|sign ?up|join|book|request|enroll?|create (my |an )?account)\b/
+let stepWords = /\b(continue|next(?! (page|slide|month)))\b/
+// "Save for later" and "Apply filters" don't send anything off.
+let keepWords = /\b(draft|later|cancel|exit|search|filters?)\b/
 
-export function formKind(form: HTMLFormElement): FormKind {
+export function formKind(form: Form): FormKind {
   let controls = controlsOf(form)
   let fields = controls.filter(isField)
   let kinds = fields.map(fieldKind)
   let ordinary = fields.filter((_, index) => kinds[index] === 'ordinary')
   let typed = ordinary.filter((field) => !isChoice(field))
   let passwords = kinds.filter((kind) => kind === 'password')
-  let buttons = submitTexts(controls)
+  let buttons = submitTexts(form, controls)
   let words = toWords([
     ...buttons,
     attribute(form, 'id'),
@@ -42,7 +51,15 @@ export function formKind(form: HTMLFormElement): FormKind {
   if (isLogin(fields.flatMap(autofillTokens), passwords.length, typed.length, words)) return 'login'
   if (kinds.includes('search') && typed.length <= fewTyped) return 'search'
   if (buttons.some((text) => searchWords.test(toWords([text])))) return 'search'
-  return countQuestions(ordinary) < minFields ? 'short' : 'trackable'
+  if (countQuestions(ordinary) < minFields) return 'short'
+  let canSend = buttons.some((text) => saysSend(text) || stepWords.test(toWords([text])))
+  return form instanceof HTMLFormElement || canSend ? 'trackable' : 'widget'
+}
+
+/** Whether a button sends its form off, rather than keeping it or going to the next step. */
+export function saysSend(text: string): boolean {
+  let words = toWords([text])
+  return sendWords.test(words) && !stepWords.test(words) && !keepWords.test(words)
 }
 
 // A form that could be either a login or a sign-up counts as a login, so it is never saved.
@@ -71,25 +88,27 @@ function isCodeBox(field: Field): boolean {
 }
 
 /** Sites that submit with JavaScript may have no submit button, so fall back to any button. */
-function submitTexts(controls: Element[]): string[] {
+function submitTexts(form: Form, controls: Element[]): string[] {
   let buttons = controls.filter(isButton)
-  let submits = buttons.filter((button) => button.type === 'submit')
+  // Outside a form, every plain `<button>` calls itself a submit button.
+  let submits = form instanceof HTMLFormElement ? buttons.filter(isSubmit) : []
   return (submits.length > 0 ? submits : buttons).map(buttonText)
 }
 
-function isButton(control: Element): control is HTMLButtonElement | HTMLInputElement {
+export function isButton(node: unknown): node is HTMLElement {
   return (
-    control instanceof HTMLButtonElement ||
-    (control instanceof HTMLInputElement && ['submit', 'button'].includes(control.type))
+    node instanceof HTMLButtonElement ||
+    (node instanceof HTMLInputElement && ['submit', 'button'].includes(node.type)) ||
+    (node instanceof HTMLElement && node.matches('[role="button"]'))
   )
 }
 
-function buttonText(button: HTMLButtonElement | HTMLInputElement): string {
-  let text = button instanceof HTMLInputElement ? button.value : button.textContent
-  return attribute(button, 'aria-label') || text.trim()
+export function isSubmit(button: HTMLElement): boolean {
+  if (!(button instanceof HTMLButtonElement || button instanceof HTMLInputElement)) return false
+  return button.type === 'submit'
 }
 
-/** A field named "elements" hides `form.elements`, so read it from the prototype. */
-function controlsOf(form: HTMLFormElement): Element[] {
-  return Array.from(Reflect.get(HTMLFormElement.prototype, 'elements', form))
+export function buttonText(button: HTMLElement): string {
+  let text = button instanceof HTMLInputElement ? button.value : button.textContent
+  return attribute(button, 'aria-label') || text.trim()
 }

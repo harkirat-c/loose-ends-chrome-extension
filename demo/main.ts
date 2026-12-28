@@ -1,5 +1,6 @@
 import { fieldKind, isField } from '../src/content/fields'
 import { formKind } from '../src/content/forms'
+import { formFor } from '../src/content/groups'
 import { cleanUrl } from '../src/shared/url'
 
 // Shown with CSS rather than text, so the extension doesn't read it as part of the label.
@@ -7,9 +8,9 @@ for (let label of document.querySelectorAll('label')) {
   if (isField(label.control)) label.dataset['kind'] = fieldKind(label.control)
 }
 
-for (let form of document.forms) {
-  let heading = form.querySelector('h2')
-  if (heading) heading.dataset['kind'] = formKind(form)
+for (let heading of document.querySelectorAll<HTMLElement>('main h2')) {
+  let form = formFor(heading)
+  if (form) heading.dataset['kind'] = formKind(form)
 }
 
 function showLinks() {
@@ -24,13 +25,13 @@ let scripted = document.querySelector<HTMLFormElement>('#scripted')
 let note = document.createElement('p')
 
 // What different sites do once their own code has sent a form.
-let answers: Record<string, (form: HTMLFormElement) => void> = {
+let answers: Record<string, (form: HTMLElement) => void> = {
   thanks: (form) => {
     tell('Thanks, your form was sent.')
     form.replaceWith(note)
   },
   empty: (form) => {
-    form.reset()
+    for (let field of form.querySelectorAll('input')) field.value = ''
     tell('Thanks, your form was sent.')
     form.append(note)
   },
@@ -50,6 +51,9 @@ let answers: Record<string, (form: HTMLFormElement) => void> = {
   move: () => {
     location.href = '/thanks.html'
   },
+  close: (form) => {
+    form.remove()
+  },
 }
 
 let answerTime = 500
@@ -68,4 +72,11 @@ scripted?.addEventListener('submit', (event) => {
 
 document.querySelector('#direct')?.addEventListener('click', () => {
   scripted?.submit()
+})
+
+let loose = document.querySelector<HTMLElement>('#loose')
+loose?.addEventListener('click', (event) => {
+  if (!(event.target instanceof HTMLButtonElement)) return
+  let choice = event.target.value
+  setTimeout(() => answers[choice]?.(loose), answerTime)
 })

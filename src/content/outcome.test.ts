@@ -3,9 +3,9 @@ import { cameFrom, hasForm, looksFinished, watchLook } from './outcome'
 
 let load = { type: 'navigate', responseStatus: 200 } as const
 
-function show(html: string) {
+function show(html: string, parent: Element = document.body) {
   let page = new DOMParser().parseFromString(html, 'text/html')
-  document.body.replaceChildren(...page.body.childNodes)
+  parent.replaceChildren(...page.body.childNodes)
 }
 
 beforeEach(() => {
@@ -145,4 +145,50 @@ test('forms that were on the page all along do not matter', () => {
   let { form, looksSent } = sendForm('<form><input name="user"><input type="password"></form>')
   form.remove()
   expect(looksSent()).toBe(true)
+})
+
+let fields = '<input name="a"><input name="b">'
+
+/** Like `sendForm`, for fields in a `<main>` with no form around them. */
+function sendLoose() {
+  show(`<main>${fields}<button>Send</button></main>`)
+  let main = document.querySelector('main') ?? document.body
+  let first = main.querySelector('input')
+  let looksSent = watchLook(main, () => (first?.isConnected ? 1 : 0))
+  return { main, looksSent }
+}
+
+test('fields with no form look sent once they go or hide, though the page around them stays', () => {
+  let { main, looksSent } = sendLoose()
+  expect(looksSent()).toBe(false)
+  show('<p>Thanks</p><input name="newsletter"><button>Join</button>', main)
+  expect(looksSent()).toBe(true)
+
+  let hidden = sendLoose()
+  for (let part of hidden.main.children) part.toggleAttribute('hidden', true)
+  expect(hidden.looksSent()).toBe(true)
+})
+
+test.each([
+  ['a next step', fields + '<button>Finish</button>'],
+  ['fields with a button it does not know', fields + '<button>Weiter</button>'],
+  ['an error', '<p class="error">Try later</p>'],
+])('fields with no form do not look sent if %s takes their place', (_, html) => {
+  let { main, looksSent } = sendLoose()
+  show(html, main)
+  expect(looksSent()).toBe(false)
+})
+
+test('fields a last step had already hidden are not taken as sent', () => {
+  show(`<main><div hidden>${fields}</div><button>Send</button></main>`)
+  let main = document.querySelector('main') ?? document.body
+  expect(watchLook(main, () => 2)()).toBe(false)
+})
+
+test('a page with fields to fill in but no form does not look finished', () => {
+  show(`<main>${fields}<button>Send</button></main>`)
+  expect(looksFinished(load)).toBe(false)
+  expect(hasForm()).toBe(true)
+  show(`<header>${fields}</header><h1>Thanks</h1>`)
+  expect(looksFinished(load)).toBe(true)
 })

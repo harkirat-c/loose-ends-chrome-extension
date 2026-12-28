@@ -1,9 +1,13 @@
 import { expect, test } from 'vitest'
-import { closesDialog, formOf } from './submit'
+import { closesDialog, formOf, sendButton } from './submit'
 
-function parts(html: string) {
+function show(html: string) {
   let page = new DOMParser().parseFromString(html, 'text/html')
   document.body.replaceChildren(...page.body.childNodes)
+}
+
+function parts(html: string) {
+  show(html)
   let form = document.querySelector('form')
   if (!form) throw new Error('No form')
   return { form, button: document.querySelector('button') }
@@ -25,4 +29,19 @@ test('finds the form that a page change came from', () => {
   expect(formOf(button)).toBe(form)
   expect(formOf(document.querySelector('a'))).toBeNull()
   expect(formOf(null)).toBeNull()
+})
+
+test.each([
+  ['a button with no form', '<button><b>Send</b></button>', true],
+  ['a drawn button', '<div role="button"><b>Send</b></div>', true],
+  ['a plain button in a form', '<form><button type="button"><b>Send</b></button></form>', true],
+  // This one gives a submit event.
+  ['a submit button in a form', '<form><button><b>Send</b></button></form>', false],
+  ['a button that does something else', '<button><b>Close</b></button>', false],
+  ['text', '<p><b>Send</b></p>', false],
+])('a click on %s sends its form: %s', (_, html, expected) => {
+  show(html)
+  let path = [document.querySelector('b'), document.querySelector('b')?.parentElement, document]
+  let sent = sendButton(path.filter((node) => node instanceof Node))
+  expect(sent !== undefined).toBe(expected)
 })
