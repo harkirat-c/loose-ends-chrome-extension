@@ -79,3 +79,7 @@
 **Group loose fields by the part of the page they are in.** Guessing the smallest box around them was rejected, because it could split a card number from the address beside it and track half a checkout. A large group is more likely to be skipped than to hide something sensitive.
 
 **Loose fields need a button that sends them.** Tracking any two fields was rejected, because filters, settings and editors would fill the list. The cost is that the button's words must be in English.
+
+**A form with several steps is one item.** Listing each step was rejected, because one application would fill the list. The item links to the step you last filled in, since that is where you stopped.
+
+**Only link to a step that will open again.** The answer to a posted form often shows an error when reopened. So the link moves only if the site redirected to the step or the form wasn't posted. This also tells a next step from a form sent back to be fixed, which sites rarely redirect to.

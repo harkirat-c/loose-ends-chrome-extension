@@ -203,7 +203,7 @@ test('a submitted form is kept, and marked as waiting for an answer', async () =
   send({ type: 'leave' }, sender)
   await vi.waitFor(() => {
     expect(saved.entries).toEqual([
-      expect.objectContaining({ url: message.url, tabs: [], submitted: { tab: 7, at: 1000 } }),
+      expect.objectContaining({ url: message.url, tabs: [], submitted: { tab: 7, at: 1000, canReopen: false } }),
     ])
   })
 })
@@ -214,6 +214,7 @@ let arrive = {
   from: 'https://example.com',
   isEnd: true,
   hasForm: false,
+  canReopen: false,
 }
 
 test('a form that is sent back, fixed and sent again ends up done, as one form', async () => {

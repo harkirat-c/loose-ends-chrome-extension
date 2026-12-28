@@ -9,7 +9,11 @@ let answerForms = {
       if (request.method !== 'POST') return next()
       if (request.url === '/broken') return response.writeHead(500).end('The server broke')
       let page = pages[request.url]
-      if (!page) return response.writeHead(303, { Location: '/thanks.html' }).end()
+      if (!page) {
+        // Sends you on to the next step, as most sites do once they have saved your answers.
+        let next = request.url.endsWith('.html') ? request.url : '/thanks.html'
+        return response.writeHead(303, { Location: next }).end()
+      }
       // Shows the page at the address the form was sent to, as many sites do.
       Object.assign(request, { method: 'GET', url: page })
       next()

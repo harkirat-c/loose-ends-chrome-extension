@@ -18,7 +18,12 @@ export type EditMessage = {
 }
 
 /** What a content script sends when the browser submits a form. */
-export type SubmitMessage = { type: 'submit'; url: string; visit: string | undefined }
+export type SubmitMessage = {
+  type: 'submit'
+  url: string
+  visit: string | undefined
+  canReopen: boolean
+}
 
 /** What a content script sends when its page has sent a form itself, and that seems to have worked. */
 export type FinishMessage = { type: 'finish'; url: string }
@@ -34,6 +39,7 @@ export type ArriveMessage = {
   visit: string | undefined
   isEnd: boolean
   hasForm: boolean
+  canReopen: boolean
 }
 
 /** What the panel can ask for. `start-again` replaces a damaged list, and `undo` a removal. */
@@ -64,10 +70,10 @@ export function readEdit(message: unknown, sender: Sender, at: number): Edit | u
 
 /** Checks a message about a submitted form, or returns undefined if it isn't one. */
 export function readSubmit(message: unknown, sender: Sender, at: number): Submit | undefined {
-  let { type, visit } = partsOf(message)
+  let { type, visit, canReopen } = partsOf(message)
   let page = readPage(message, sender)
   if (type !== 'submit' || !page) return undefined
-  return { ...page, visit: isVisit(visit) ? visit : undefined, at }
+  return { ...page, visit: isVisit(visit) ? visit : undefined, canReopen: canReopen === true, at }
 }
 
 /** Checks a message about a form its page sent, or returns undefined if it isn't one. */
@@ -78,11 +84,13 @@ export function readFinish(message: unknown, sender: Sender, at: number): Finish
 
 /** Checks a message about a page that has loaded, or returns undefined if it isn't one. */
 export function readArrival(message: unknown, sender: Sender, at: number): Arrival | undefined {
-  let { type, from, visit, isEnd, hasForm } = partsOf(message)
+  let { type, from, visit, isEnd, hasForm, canReopen } = partsOf(message)
   let page = readPage(message, sender)
   if (type !== 'arrive' || !page || typeof from !== 'string') return undefined
   if (typeof isEnd !== 'boolean' || typeof hasForm !== 'boolean') return undefined
-  return { ...page, from, visit: isVisit(visit) ? visit : undefined, isEnd, hasForm, at }
+  if (typeof canReopen !== 'boolean') return undefined
+  let known = isVisit(visit) ? visit : undefined
+  return { ...page, from, visit: known, isEnd, hasForm, canReopen, at }
 }
 
 /** Gives the page a message is about, unless Chrome says that it came from another site. */

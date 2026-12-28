@@ -1,4 +1,4 @@
-import { formKind, type FormKind } from './forms'
+import { formKind, isStep, type FormKind } from './forms'
 import { formFor, partsOf, type Form } from './groups'
 
 type Load = Pick<PerformanceNavigationTiming, 'type' | 'responseStatus'>
@@ -17,12 +17,25 @@ let errorWords = /\b(error|failed|failure|wrong|invalid|expired|denied|not found
 /** Whether this page could be the end of a submit: it loaded well, with no error or form to fill in. */
 export function looksFinished({ type, responseStatus }: Load): boolean {
   let isAnswer = type === 'navigate' && responseStatus >= 200 && responseStatus < 400
-  return isAnswer && !hasError() && !shownForms().some(isUnfinished)
+  return isAnswer && !hasError() && !shownForms().some(isUnfinished) && !hasStep()
 }
 
-/** Whether there is a form to fill in, such as the same one sent back to be fixed. */
+/** Whether there is a form to go on with, such as the next step or the same one sent back. */
 export function hasForm(): boolean {
+  return hasTrackable() || hasStep()
+}
+
+/** Whether a form is a step too short to be tracked, on a page with no other form it could be about. */
+export function isOnlyStep(form: Form): boolean {
+  return isStep(form) && !hasTrackable()
+}
+
+function hasTrackable(): boolean {
   return shownForms().some((form) => formKind(form) === 'trackable')
+}
+
+function hasStep(): boolean {
+  return formsAround('button, input, [role="button"]').some(isStep)
 }
 
 /**
@@ -37,9 +50,11 @@ export function watchLook(form: Form, countAnswers: () => number): () => boolean
   let wasShown = isShown()
   let hadAnswers = countAnswers() > 0
   return () => {
-    let isGone = !parts.some((part) => part.isConnected) || (wasShown && !isShown())
+    // A step with no form and no fields has nothing that could go.
+    let isGone = parts.length > 0 && !parts.some((part) => part.isConnected)
+    let isHidden = wasShown && !isShown()
     let isEmptied = hadAnswers && countAnswers() === 0
-    if (!isGone && !isEmptied) return false
+    if (!isGone && !isHidden && !isEmptied) return false
     let added = shownForms().filter((other) => partsOf(other).some((part) => !before.has(part)))
     return !hasError() && shown(busyParts).length === 0 && !added.some(isUnfinished)
   }
@@ -58,7 +73,12 @@ export function hasError(): boolean {
 
 /** A form that is still fading in counts as shown. */
 function shownForms(): Form[] {
-  let parts = [...document.querySelectorAll('form, input, select, textarea')]
+  return formsAround('form, input, select, textarea')
+}
+
+/** The forms that the shown parts of the page belong to. */
+function formsAround(selector: string): Form[] {
+  let parts = [...document.querySelectorAll(selector)]
   let forms = parts.filter((part) => part.checkVisibility()).map(formFor)
   return [...new Set(forms)].filter((form) => form !== null)
 }

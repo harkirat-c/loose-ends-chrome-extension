@@ -73,14 +73,17 @@ test('a submit message gives the cleaned page, the tab and the time', () => {
     type: 'submit',
     url: 'https://example.com/apply?email=jane@example.com',
     visit: 'visit-1',
+    canReopen: true,
     typed: 'x',
   }
   expect(readSubmit(submit, sender, 1000)).toEqual({
     url: 'https://example.com/apply',
     visit: 'visit-1',
+    canReopen: true,
     tab: 7,
     at: 1000,
   })
+  expect(readSubmit({ ...submit, canReopen: 'yes' }, sender, 1000)?.canReopen).toBe(false)
   // Chrome may not know the visit, and a page could send anything.
   for (let visit of [undefined, 9, 'my name is Jane', 'x'.repeat(100)]) {
     expect(readSubmit({ ...submit, visit }, sender, 1000)?.visit).toBeUndefined()
@@ -109,6 +112,7 @@ let arrive = {
   visit: 'visit-1',
   isEnd: true,
   hasForm: false,
+  canReopen: true,
 }
 
 test('an arrival gives the cleaned page, the tab, the time and only the known parts', () => {
@@ -119,6 +123,7 @@ test('an arrival gives the cleaned page, the tab, the time and only the known pa
     visit: 'visit-1',
     isEnd: true,
     hasForm: false,
+    canReopen: true,
     at: 1000,
   })
 })
@@ -129,6 +134,7 @@ test.each([
   { ...arrive, from: undefined },
   { ...arrive, isEnd: 'yes' },
   { ...arrive, hasForm: undefined },
+  { ...arrive, canReopen: 1 },
   { ...arrive, url: 'https://bank.example/' },
 ])('%j is not an arrival', (other) => {
   expect(readArrival(other, sender, 1000)).toBeUndefined()

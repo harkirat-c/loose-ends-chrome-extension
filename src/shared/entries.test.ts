@@ -330,3 +330,99 @@ test('finishing a form that is not on the list changes nothing', () => {
   let dismissed = removeEntry(entries, url, 'dismissed', 5000)
   expect(recordFinish(dismissed, { url, tab: 1, at: 6000 })).toBe(dismissed)
 })
+
+let step2 = 'https://example.com/apply/2'
+let step3 = 'https://example.com/apply/3'
+let nextStep = { ...sentBack, url: step2, canReopen: true }
+
+/** A form with three fields filled in on its first step, and its second step now open. */
+let onStep2 = recordArrival([entry({ filled: 3, tabs: [], submitted })], nextStep)
+
+function editStep(entries: Entries, changes: Partial<Edit>) {
+  return recordEdit(entries, edit({ url: step2, title: 'Step 2', filled: 1, at: 7000, ...changes }))
+}
+
+test('a form follows you to its next step once you fill something in there', () => {
+  expect(onStep2).toEqual([
+    entry({ filled: 3, steps: [{ url: step2, filled: 0 }], again: { tab: 1, url: step2 } }),
+  ])
+  let moved = editStep(onStep2, {})
+  expect(moved).toHaveLength(1)
+  expect(moved[0]).toMatchObject({ url: step2, title: 'Step 2', filled: 4, startedAt: 1000 })
+  expect(moved[0]?.steps).toEqual([{ url, filled: 3 }])
+  expect(editStep(moved, { filled: 3 })[0]?.filled).toBe(6)
+  // Emptying this step leaves what the first one had.
+  expect(editStep(moved, { filled: 0 })[0]?.filled).toBe(3)
+})
+
+test('a form with many steps stays one item, and is done at the end', () => {
+  let entries = recordSubmit(editStep(onStep2, { filled: 2 }), { ...submitted, url: step2 })
+  entries = recordArrival(leaveTab(entries, 1), { ...nextStep, url: step3 })
+  entries = editStep(entries, { url: step3, title: 'Step 3', filled: 4 })
+  expect(entries).toHaveLength(1)
+  expect(entries[0]).toMatchObject({ url: step3, filled: 9 })
+  entries = recordSubmit(entries, { ...submitted, url: step3 })
+  expect(recordArrival(leaveTab(entries, 1), arrival)[0]?.removed?.as).toBe('done')
+})
+
+test('going back to an earlier step, or opening one later, is still the same item', () => {
+  let left = leaveTab(editStep(onStep2, { filled: 2 }), 1)
+  let back = recordEdit(left, edit({ filled: 4, tab: 3 }))
+  expect(back).toHaveLength(1)
+  expect(back[0]).toMatchObject({ url, title: 'Apply', filled: 6, tabs: [3] })
+  expect(back[0]?.steps).toEqual([{ url: step2, filled: 2 }])
+  // Sending the first step again leads to the second, which still holds its answers.
+  let resent = recordArrival(recordSubmit(back, { ...submitted, url, tab: 3 }), { ...nextStep, tab: 3 })
+  expect(resent[0]?.steps).toEqual([{ url: step2, filled: 2 }])
+  expect(editStep(resent, { tab: 3 })[0]).toMatchObject({ url: step2, filled: 6 })
+})
+
+test('a step you only pass through can still finish the form', () => {
+  let entries = recordSubmit(onStep2, { ...submitted, url: step2 })
+  expect(entries[0]?.submitted).toEqual(submitted)
+  expect(recordFinish(onStep2, { url: step2, tab: 1, at: 6000 })[0]?.removed?.as).toBe('done')
+})
+
+test('an answer that may not open again is never linked, and nor is the form’s own page', () => {
+  let answer = recordArrival(sent, { ...nextStep, canReopen: false })
+  expect(editStep(answer, {}).at(-1)).toMatchObject({ url, filled: 2 })
+  expect(recordArrival(sent, { ...nextStep, url })[0]?.steps).toBeUndefined()
+  // A form sent as a link always gives an address that opens.
+  let link = [entry({ submitted: { ...submitted, canReopen: true } })]
+  expect(recordArrival(link, { ...nextStep, canReopen: false })[0]?.steps).toHaveLength(1)
+})
+
+test('two forms that share a step both stay listed', () => {
+  let first = editStep(onStep2, { filled: 2 })
+  let second = entry({ url: other, submitted: { ...submitted, tab: 2 } })
+  let both = recordArrival([...first, second], { ...nextStep, tab: 2 })
+  let edited = editStep(both, { tab: 2, filled: 5 })
+  expect(edited.map(({ url }) => url)).toEqual([step2, other])
+  expect(edited[1]?.filled).toBe(5)
+})
+
+test('starting a finished form again does not count its old steps', () => {
+  let done = removeEntry(leaveTab(editStep(onStep2, {}), 1), step2, 'done', 8000)
+  expect(recordEdit(done, edit({ filled: 1 }))).toBe(done)
+  expect(recordEdit(done, edit({ filled: 2, at: 9000 })).at(-1)).toEqual(
+    entry({ startedAt: 9000, editedAt: 9000 }),
+  )
+})
+
+test.each([
+  [[], true],
+  [[{ url: step2, filled: 0 }], true],
+  [[{ url: 'javascript:alert(1)', filled: 0 }], false],
+  [[{ url: step2 }], false],
+  [[null], false],
+  ['x', false],
+])('%j saved as the steps: %s', (steps, expected) => {
+  expect(isEntries([{ ...entry(), steps }])).toBe(expected)
+})
+
+test('a finished form does not stop a new one from moving to the same step', () => {
+  let done = entry({ url: step2, tabs: [], removed: { as: 'done', at: 6500 } })
+  let moved = editStep([done, ...onStep2], {})
+  expect(moved).toHaveLength(1)
+  expect(moved[0]).toMatchObject({ url: step2, filled: 4 })
+})

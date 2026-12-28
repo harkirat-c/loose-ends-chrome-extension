@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { cameFrom, hasForm, looksFinished, watchLook } from './outcome'
+import { cameFrom, hasForm, isOnlyStep, looksFinished, watchLook } from './outcome'
 
 let load = { type: 'navigate', responseStatus: 200 } as const
 
@@ -191,4 +191,50 @@ test('a page with fields to fill in but no form does not look finished', () => {
   expect(hasForm()).toBe(true)
   show(`<header>${fields}</header><h1>Thanks</h1>`)
   expect(looksFinished(load)).toBe(true)
+})
+
+let answers = '<input type="hidden" name="a" value="x">'
+
+test.each([
+  ['a last check of your answers', `<form>${answers}<button>Submit application</button></form>`],
+  ['one question of many', '<form><input name="a"><button>Continue</button></form>'],
+  ['a last check with no form', '<main><p>Jane</p><button>Confirm and send</button></main>'],
+  ['a step with its buttons in a footer', '<form><footer><button>Next</button></footer></form>'],
+])('%s is a step, not the end', (_, html) => {
+  show(html)
+  expect(looksFinished(load)).toBe(false)
+  expect(hasForm()).toBe(true)
+})
+
+test.each([
+  ['a newsletter', '<form><input name="email"><button>Subscribe</button></form>'],
+  ['a newsletter in the footer', '<footer><form><input name="e"><button>Send</button></form></footer>'],
+  ['a way to log out', '<form><button>Log out</button></form>'],
+  ['a way to start another', '<form><button>Submit another response</button></form>'],
+  ['a way back to the shop', '<form><button>Continue shopping</button></form>'],
+  ['a slideshow', '<main><button>Next</button></main>'],
+  ['a hidden step', '<div hidden><form><button>Submit</button></form></div>'],
+])('a thank-you page with %s still looks finished', (_, html) => {
+  show(html)
+  expect(looksFinished(load)).toBe(true)
+  expect(hasForm()).toBe(false)
+})
+
+test('a step is only taken for a listed form if the page has no other', () => {
+  let step = '<form><input name="a"><button>Send</button></form>'
+  show(step)
+  let isOnly = () => isOnlyStep(document.forms[0] ?? document.body)
+  expect(isOnly()).toBe(true)
+  show(step + contact)
+  expect(isOnly()).toBe(false)
+  show(contact)
+  expect(isOnly()).toBe(false)
+})
+
+test('a step with no form and no fields never looks sent by itself', () => {
+  show('<main><button>Submit</button></main>')
+  let main = document.querySelector('main') ?? document.body
+  let looksSent = watchLook(main, () => 0)
+  show('Thanks', main)
+  expect(looksSent()).toBe(false)
 })

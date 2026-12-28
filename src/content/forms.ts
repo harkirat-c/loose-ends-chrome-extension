@@ -7,7 +7,7 @@ import {
   toWords,
   type Field,
 } from './fields'
-import { controlsOf, type Form } from './groups'
+import { controlsOf, isAtEdge, type Form } from './groups'
 
 /**
  * Only `trackable` forms may be saved. A `widget` is a set of fields with no `<form>` and no button
@@ -30,6 +30,9 @@ let sendWords =
 let stepWords = /\b(continue|next(?! (page|slide|month)))\b/
 // "Save for later" and "Apply filters" don't send anything off.
 let keepWords = /\b(draft|later|cancel|exit|search|filters?)\b/
+// Fewer than the words above, because a thank-you page may offer "Sign up" or "Save".
+let lastWords = /\b(submit|send|confirm|finish)\b/
+let newWords = /\b(another|again|new|copy|shopping|browsing)\b/
 
 export function formKind(form: Form): FormKind {
   let controls = controlsOf(form)
@@ -52,14 +55,31 @@ export function formKind(form: Form): FormKind {
   if (kinds.includes('search') && typed.length <= fewTyped) return 'search'
   if (buttons.some((text) => searchWords.test(toWords([text])))) return 'search'
   if (countQuestions(ordinary) < minFields) return 'short'
-  let canSend = buttons.some((text) => saysSend(text) || stepWords.test(toWords([text])))
+  let canSend = buttons.some((text) => saysSend(text) || saysNext(text))
   return form instanceof HTMLFormElement || canSend ? 'trackable' : 'widget'
+}
+
+/**
+ * Whether a form is one step of many, with too few fields to be tracked by itself: a single
+ * question, or a last check of your answers. Its buttons are all that tell it from a newsletter.
+ */
+export function isStep(form: Form): boolean {
+  if (isAtEdge(form) || formKind(form) !== 'short') return false
+  // With no form around it, a "Next" button more often belongs to a slideshow.
+  let words = form instanceof HTMLFormElement ? [lastWords, stepWords] : [lastWords]
+  let texts = controlsOf(form).filter(isButton).map((button) => toWords([buttonText(button)]))
+  return texts.some((text) => words.some((word) => word.test(text)) && !newWords.test(text))
+}
+
+/** Whether a button goes to a form's next step. */
+export function saysNext(text: string): boolean {
+  return stepWords.test(toWords([text]))
 }
 
 /** Whether a button sends its form off, rather than keeping it or going to the next step. */
 export function saysSend(text: string): boolean {
   let words = toWords([text])
-  return sendWords.test(words) && !stepWords.test(words) && !keepWords.test(words)
+  return sendWords.test(words) && !saysNext(text) && !keepWords.test(words)
 }
 
 // A form that could be either a login or a sign-up counts as a login, so it is never saved.

@@ -6,9 +6,10 @@ import type {
   SubmitMessage,
 } from '../shared/messages'
 import { isField } from './fields'
+import { buttonText, saysNext } from './forms'
 import { formFor, type Form } from './groups'
-import { cameFrom, hasError, hasForm, looksFinished, watchLook } from './outcome'
-import { closesDialog, formOf, sendButton } from './submit'
+import { cameFrom, hasError, hasForm, isOnlyStep, looksFinished, watchLook } from './outcome'
+import { canReopen, closesDialog, formOf, sendButton } from './submit'
 import { createTracker, shouldSend, type Progress } from './tracker'
 import { watch } from './watch'
 
@@ -56,7 +57,7 @@ function onSubmit(event: SubmitEvent) {
   let form = event.composedPath()[0]
   if (!event.isTrusted || !(form instanceof HTMLFormElement)) return
   let button = event.submitter
-  if (isListed(form) && !closesDialog(form, button)) startWatching(form, button)
+  if (mayBeListed(form) && !closesDialog(form, button)) startWatching(form, button)
 }
 
 /** Many sites send a form when you click a button, with no submit event or even no `<form>`. */
@@ -64,14 +65,25 @@ function onClick(event: Event) {
   let button = sendButton(event.composedPath())
   if (!event.isTrusted || !button) return
   let form = formFor(button)
-  if (form && isListed(form)) startWatching(form, button)
+  if (!form || !mayBeListed(form)) return
+  // Going to the next step finishes nothing, unless it opens a page that shows otherwise.
+  if (saysNext(buttonText(button))) startWatching(form, button, () => false)
+  else startWatching(form, button)
 }
 
-function startWatching(form: Form, button: Element | null) {
+/** A step may be too short to be tracked. Only the service worker knows if it is part of a form. */
+function mayBeListed(form: Form): boolean {
+  return isListed(form) || isOnlyStep(form)
+}
+
+function startWatching(
+  form: Form,
+  button: Element | null,
+  looksSent = watchLook(form, () => countAnswers(form)),
+) {
   sending?.stop()
   // Worked out now, because the page may clear the form or change its address next.
   let url = last?.url ?? location.href
-  let looksSent = watchLook(form, () => countAnswers(form))
   settle()
   sending = { url, button, looksSent, stop: watch(looksSent, onSent) }
 }
@@ -80,14 +92,15 @@ function startWatching(form: Form, button: Element | null) {
 function onNavigate(event: NavigateEvent) {
   // The event also holds the answers themselves, in `formData`. They are never read.
   let form = formOf(event.sourceElement)
-  if (!event.isTrusted || !form || !isListed(form)) return
+  if (!event.isTrusted || !form || !mayBeListed(form)) return
+  let opens = canReopen(form, event.sourceElement)
   let url = last?.url ?? location.href
   // By then the page has had its turn, and may have stopped this to fetch the answer itself.
   setTimeout(() => {
     if (event.defaultPrevented || navigation.transition) return
     settle()
     stopWatching()
-    sendSubmit(url)
+    sendSubmit(url, opens)
   })
 }
 
@@ -118,7 +131,7 @@ function stopWatching() {
 function onLeave() {
   // The page moved on by itself after sending a form, so the next page settles it.
   if (sending?.looksSent()) onSent()
-  else if (sending && !hasError()) sendSubmit(sending.url)
+  else if (sending && !hasError()) sendSubmit(sending.url, true)
   stopWatching()
   if (!last && !showsForm) return
   // The Back button can bring this page back, and then the next edit has to be sent again.
@@ -145,11 +158,12 @@ function settle() {
     ...cameFrom(),
     isEnd: looksFinished(load),
     hasForm: showsForm,
+    canReopen: load.redirectCount > 0,
   })
 }
 
-function sendSubmit(url: string) {
-  send({ type: 'submit', url, visit: navigation.currentEntry?.id })
+function sendSubmit(url: string, opens: boolean) {
+  send({ type: 'submit', url, visit: navigation.currentEntry?.id, canReopen: opens })
 }
 
 type Message = EditMessage | SubmitMessage | FinishMessage | LeaveMessage | ArriveMessage

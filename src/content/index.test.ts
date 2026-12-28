@@ -102,7 +102,7 @@ function navigate(sourceElement: Element | null, changes = {}) {
   return event
 }
 
-let submitted = { type: 'submit', url: location.href, visit: 'visit-1' }
+let submitted = { type: 'submit', url: location.href, visit: 'visit-1', canReopen: true }
 
 test('says when you submit the form you filled in', async () => {
   type('a', 'SECRET')
@@ -288,6 +288,7 @@ function stubLoad(prerendering = false) {
   class Load {
     type = 'navigate'
     responseStatus = 200
+    redirectCount = 1
   }
   vi.stubGlobal('PerformanceNavigationTiming', Load)
   vi.spyOn(performance, 'getEntriesByType').mockReturnValue([new Load() as unknown as PerformanceEntry])
@@ -306,6 +307,7 @@ test('says how a page looks once it has had a moment to settle', () => {
     from: '',
     isEnd: true,
     hasForm: false,
+    canReopen: true,
   })
 })
 
@@ -384,7 +386,6 @@ test('fields with no form are settled by the next page, if there is one', () => 
 
 test.each([
   ['Close', true],
-  ['Next', true],
   ['Send', false],
 ])('fields that go after a click on "%s" (real: %s) are not taken as sent', (text, isTrusted) => {
   clickLoose(text, isTrusted).replaceChildren()
@@ -392,4 +393,23 @@ test.each([
   leave()
   expect(sendMessage).not.toHaveBeenCalledWith(finished)
   expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('going to the next step finishes nothing, but the page it opens may', () => {
+  clickLoose('Next').replaceChildren('Step 2')
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+  leave()
+  expect(sendMessage).toHaveBeenCalledWith(submitted)
+})
+
+test('a last check with nothing to fill in is sent too, since it may end a longer form', async () => {
+  let form = document.createElement('form')
+  form.method = 'post'
+  form.append(Object.assign(document.createElement('button'), { textContent: 'Submit application' }))
+  document.body.replaceChildren(form)
+  navigate(form)
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith({ ...submitted, canReopen: false })
+  })
 })

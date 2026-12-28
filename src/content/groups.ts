@@ -12,7 +12,11 @@ export function formFor(part: Element): Form | null {
   let form =
     isField(part) || part instanceof HTMLButtonElement ? part.form : part.closest('form')
   let area = form ?? part.closest<Form>(areas)
-  return area ?? (part.closest(edges) ? null : part.closest('body'))
+  return area ?? (isAtEdge(part) ? null : part.closest('body'))
+}
+
+export function isAtEdge(part: Element): boolean {
+  return part.closest(edges) !== null && part.closest(areas) === null
 }
 
 export function controlsOf(form: Form): Element[] {
