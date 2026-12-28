@@ -43,6 +43,8 @@ export type Submit = {
   at: number
 }
 
+export type Finish = { url: string; tab: number; at: number }
+
 /** A page that has loaded, which may be the answer to a submit. */
 export type Arrival = {
   tab: number
@@ -124,6 +126,15 @@ export function recordArrival(entries: Entries, arrival: Arrival): Entries {
 function isAnswer({ url, submitted }: Entry, { tab, from, visit, at }: Arrival): boolean {
   if (submitted?.tab !== tab || at - submitted.at > answerTime) return false
   return new URL(url).origin === from || (visit !== undefined && submitted.visit === visit)
+}
+
+/** Marks a form as done after its page sent it. It isn't open in that tab any more, if undone. */
+export function recordFinish(entries: Entries, finish: Finish): Entries {
+  let { tab, at } = finish
+  let url = findAgain(entries, finish)?.url ?? finish.url
+  let isSent = (entry: Entry) => entry.url === url && !entry.removed
+  if (!entries.some(isSent)) return entries
+  return removeEntries(leaveTab(entries, tab), isSent, 'done', at)
 }
 
 export function leaveTab(entries: Entries, tab: number): Entries {

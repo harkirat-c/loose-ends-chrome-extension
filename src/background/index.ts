@@ -2,6 +2,7 @@ import {
   readArrival,
   readCommand,
   readEdit,
+  readFinish,
   readLeave,
   readSubmit,
   type Command,
@@ -10,6 +11,7 @@ import {
 import {
   applyArrival,
   applyEdit,
+  applyFinish,
   applyLeave,
   applyRemoval,
   applyRestart,
@@ -64,6 +66,8 @@ function toChange(message: unknown, sender: Sender) {
   if (edit) return (saved: Saved) => applyEdit(saved, edit)
   let submit = readSubmit(message, sender, now)
   if (submit) return (saved: Saved) => applySubmit(saved, submit)
+  let finish = readFinish(message, sender, now)
+  if (finish) return (saved: Saved) => applyFinish(saved, finish)
   let arrival = readArrival(message, sender, now)
   if (arrival) return (saved: Saved) => applyArrival(saved, arrival)
   let tab = readLeave(message, sender)

@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { cameFrom, hasForm, looksFinished } from './outcome'
+import { cameFrom, hasForm, looksFinished, watchLook } from './outcome'
 
 let load = { type: 'navigate', responseStatus: 200 } as const
 
@@ -95,4 +95,54 @@ test('knows which visit and site led here, without the rest of the address', () 
   vi.stubGlobal('navigation', { activation: { from: null } })
   vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://a.example/apply?name=Jane')
   expect(cameFrom()).toEqual({ from: 'https://a.example', visit: undefined })
+})
+
+let contact = '<form><input name="a"><input name="b"></form>'
+
+/** Shows a form with two answers, and gives back a way to see if it looks sent. */
+function sendForm(rest = '') {
+  show(contact + rest)
+  let form = document.querySelector('form')
+  if (!form) throw new Error('No form')
+  let answers = { count: 2 }
+  return { form, answers, looksSent: watchLook(form, () => answers.count) }
+}
+
+test('a form the page sends looks sent once it goes, hides or empties', () => {
+  let { form, looksSent } = sendForm()
+  expect(looksSent()).toBe(false)
+  form.replaceWith('Thanks')
+  expect(looksSent()).toBe(true)
+
+  let hidden = sendForm()
+  hidden.form.hidden = true
+  expect(hidden.looksSent()).toBe(true)
+
+  let emptied = sendForm()
+  emptied.answers.count = 0
+  expect(emptied.looksSent()).toBe(true)
+})
+
+test('a form that was empty all along does not look sent', () => {
+  show(contact)
+  let form = document.forms[0]
+  expect(form && watchLook(form, () => 0)()).toBe(false)
+})
+
+test.each([
+  ['an error', '<p class="error">Try later</p>'],
+  ['a spinner', '<div class="Spinner"></div>'],
+  ['a busy page', '<main aria-busy="true"></main>'],
+  ['the same form drawn again', contact],
+  ['a payment', '<form><input autocomplete="cc-number"></form>'],
+])('a form that went does not look sent while the page shows %s', (_, html) => {
+  let { looksSent } = sendForm()
+  show(html)
+  expect(looksSent()).toBe(false)
+})
+
+test('forms that were on the page all along do not matter', () => {
+  let { form, looksSent } = sendForm('<form><input name="user"><input type="password"></form>')
+  form.remove()
+  expect(looksSent()).toBe(true)
 })

@@ -3,6 +3,7 @@ import {
   readArrival,
   readCommand,
   readEdit,
+  readFinish,
   readLeave,
   readSubmit,
   type Sender,
@@ -92,6 +93,13 @@ test('a submit message is refused if it is for another site or another kind of m
   expect(readSubmit(message, sender, 1000)).toBeUndefined()
   expect(readSubmit(null, sender, 1000)).toBeUndefined()
   expect(readSubmit({ type: 'submit', url: message.url }, { origin: 'https://example.com' }, 1)).toBeUndefined()
+})
+
+test('a finish message gives the cleaned page, the tab and the time', () => {
+  let finish = { type: 'finish', url: 'https://example.com/apply?email=jane@example.com' }
+  expect(readFinish(finish, sender, 1000)).toEqual({ url: message.url, tab: 7, at: 1000 })
+  expect(readFinish({ ...finish, url: 'https://bank.example/' }, sender, 1000)).toBeUndefined()
+  expect(readFinish(message, sender, 1000)).toBeUndefined()
 })
 
 let arrive = {

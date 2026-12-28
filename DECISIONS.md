@@ -69,3 +69,7 @@
 **Match a submit by Chrome's visit ID.** Trusting that the last page was on the same site was rejected after testing: Chrome's own "can't connect" page counts as that site, so opening any page afterwards marked the form done.
 
 **A form that is sent back stays one item.** Listing it under its new address was rejected, because that page often exists only as an answer, so jumping back to it would fail.
+
+**Watch the form, not the network.** Seeing whether a site's own request worked would need the `webRequest` permission or code inside the page. Both were rejected as too intrusive. What happens to the form says nearly as much, and anything unclear stays listed.
+
+**Stop watching once you do something else.** Counting any form that disappears was rejected, because closing a pop-up form after an error looks the same as sending it.

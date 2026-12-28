@@ -42,10 +42,15 @@ export function createTracker() {
     // It may hold answers from an earlier visit, which the browser put back.
     if (!started.has(form) && formKind(form) !== 'trackable') return false
     let others = new Map([...started].filter(([other]) => other !== form))
-    return others.size === 0 || countFilled(started.get(form)) > mostFilled(others)
+    return others.size === 0 || countAnswers(form) > mostFilled(others)
   }
 
-  return { edited, isListed }
+  /** Counts the answers in one form that the user typed on this page. */
+  function countAnswers(form: HTMLFormElement): number {
+    return countFilled(started.get(form))
+  }
+
+  return { edited, isListed, countAnswers }
 }
 
 /** A page is one entry, so it reports the form that is furthest along. */

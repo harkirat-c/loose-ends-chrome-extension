@@ -19,3 +19,49 @@ function showLinks() {
 
 showLinks()
 addEventListener('hashchange', showLinks)
+
+let scripted = document.querySelector<HTMLFormElement>('#scripted')
+let note = document.createElement('p')
+
+// What different sites do once their own code has sent a form.
+let answers: Record<string, (form: HTMLFormElement) => void> = {
+  thanks: (form) => {
+    tell('Thanks, your form was sent.')
+    form.replaceWith(note)
+  },
+  empty: (form) => {
+    form.reset()
+    tell('Thanks, your form was sent.')
+    form.append(note)
+  },
+  slow: (form) => {
+    tell('Sending…', 'spinner')
+    form.replaceWith(note)
+    setTimeout(() => {
+      note.replaceWith(form)
+      tell('That didn’t work.', 'error')
+      form.append(note)
+    }, slowTime)
+  },
+  refuse: (form) => {
+    tell('That email is already used.', 'error')
+    form.append(note)
+  },
+  move: () => {
+    location.href = '/thanks.html'
+  },
+}
+
+let answerTime = 500
+let slowTime = 4000
+
+function tell(words: string, look = '') {
+  note.textContent = words
+  note.className = look
+}
+
+scripted?.addEventListener('submit', (event) => {
+  event.preventDefault()
+  let choice = event.submitter?.getAttribute('value') ?? ''
+  setTimeout(() => answers[choice]?.(scripted), answerTime)
+})

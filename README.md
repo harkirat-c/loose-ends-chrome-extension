@@ -2,7 +2,7 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. It marks a form done when your browser sends it and the next page looks fine. You can mark a form done, dismiss it or mute its site, and undo that. Muted sites are listed so you can unmute them.
+**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. It marks a form done when you send it and that seems to have worked. You can mark a form done, dismiss it or mute its site, and undo that. Muted sites are listed so you can unmute them.
 
 ## Setup
 Needs Node 24 or newer and Chrome 140 or newer.
@@ -31,6 +31,8 @@ When a form is submitted, `src/content/submit.ts` checks that its answer will lo
 The next page in that tab settles it. A second after any page loads, `src/content/outcome.ts` tells the service worker which site led to it and whether it looks like the end: it loaded without an error and shows no error message or other form to fill in. If the form's own page or site led there within a minute, the form is marked done, and you can undo that. If anything is unclear, the form stays listed.
 
 If the next page shows a form, the site may have sent yours back to be fixed. The form then counts as open in that tab again, and fixing it updates the same item, even if its address is now different. The item keeps its first link, because an answer page often can't be opened again.
+
+Many sites send a form with their own JavaScript instead, so no new page loads. `src/content/watch.ts` then checks the form every second for up to a minute. The form is marked done once it has gone or been emptied, with no error, spinner or new form in its place. If you click or type something else first, it stops watching, because closing a dialog would look the same. If the page moves on by itself, the next page settles it as above.
 
 `src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
 
@@ -65,6 +67,8 @@ A form you mark done, dismiss or mute can be brought back for ten minutes. After
 
 Every page also tells the service worker that it has loaded, so a submit can be settled. That message holds its link, the site and visit before it, and whether it looks finished or shows a form. None of it is saved unless a submit was waiting.
 
+While a site is sending a form, it also notices that you clicked or pressed a key, but never looks at which key.
+
 It never saves or logs what you type, and it makes no network requests. Chrome cannot enable it in incognito.
 
 | Permission | Why |
@@ -77,8 +81,10 @@ It never saves or logs what you type, and it makes no network requests. Chrome c
 The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) under the SIL Open Font License. It is bundled in `public/fonts`, so nothing loads from the web.
 
 ## Known limits
-- Forms that a site sends with its own JavaScript aren't noticed yet, so they stay listed until you mark them done.
-- A sent form also stays listed if its answer opens in a new tab, takes over a minute, shows any other form to fill in, or is closed within a second.
+- A form that a site sends with JavaScript stays listed if the form is still there with your answers in it, or if you had to confirm in a dialog first.
+- If such a form disappears for a few seconds with no spinner and then comes back with an error, it is marked done too early. Undo brings it back, and so does editing it.
+- Forms sent by a script with no submit event aren't noticed yet.
+- A form your browser sends stays listed if its answer opens in a new tab, takes over a minute, shows any other form to fill in, or is closed within a second.
 - Problem pages are recognised by their status, their error styling, or English words in the title or main heading. One with none of these is taken as success. Undo brings the form back.
 - A page about errors, or one that shows an unrelated error, keeps a sent form listed.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.

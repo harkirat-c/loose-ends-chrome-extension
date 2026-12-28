@@ -4,6 +4,7 @@ import {
   type Arrival,
   type Edit,
   type Ending,
+  type Finish,
   type Submit,
 } from './entries'
 import { cleanUrl } from './url'
@@ -18,6 +19,9 @@ export type EditMessage = {
 
 /** What a content script sends when the browser submits a form. */
 export type SubmitMessage = { type: 'submit'; url: string; visit: string | undefined }
+
+/** What a content script sends when its page has sent a form itself, and that seems to have worked. */
+export type FinishMessage = { type: 'finish'; url: string }
 
 /** What a content script sends when its page goes away. */
 export type LeaveMessage = { type: 'leave' }
@@ -64,6 +68,12 @@ export function readSubmit(message: unknown, sender: Sender, at: number): Submit
   let page = readPage(message, sender)
   if (type !== 'submit' || !page) return undefined
   return { ...page, visit: isVisit(visit) ? visit : undefined, at }
+}
+
+/** Checks a message about a form its page sent, or returns undefined if it isn't one. */
+export function readFinish(message: unknown, sender: Sender, at: number): Finish | undefined {
+  let page = readPage(message, sender)
+  return partsOf(message).type === 'finish' && page ? { ...page, at } : undefined
 }
 
 /** Checks a message about a page that has loaded, or returns undefined if it isn't one. */

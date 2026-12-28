@@ -7,6 +7,7 @@ import {
   leaveTab,
   recordArrival,
   recordEdit,
+  recordFinish,
   recordSubmit,
   removeEntries,
   undoMinutes,
@@ -309,4 +310,23 @@ test.each([
   [null, false],
 ])('%j saved as the page it was sent back on: %s', (value, expected) => {
   expect(isEntries([{ ...entry(), again: value }])).toBe(expected)
+})
+
+test('a form its page sent is done, and no longer open in that tab', () => {
+  let removed = { as: 'done', at: 6000 } as const
+  let finish = { url, tab: 1, at: 6000 }
+  expect(recordFinish([entry(), entry({ url: other })], finish)).toEqual([
+    entry({ tabs: [], removed }),
+    entry({ url: other, tabs: [] }),
+  ])
+  expect(recordFinish([entry({ again })], { ...finish, url: again.url })).toEqual([
+    entry({ tabs: [], removed }),
+  ])
+})
+
+test('finishing a form that is not on the list changes nothing', () => {
+  let entries = [entry()]
+  expect(recordFinish(entries, { url: other, tab: 1, at: 6000 })).toBe(entries)
+  let dismissed = removeEntry(entries, url, 'dismissed', 5000)
+  expect(recordFinish(dismissed, { url, tab: 1, at: 6000 })).toBe(dismissed)
 })

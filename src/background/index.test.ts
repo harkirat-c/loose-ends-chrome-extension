@@ -254,6 +254,17 @@ test('a submitted form is done once the page after it looks finished', async () 
   })
 })
 
+test('a form its page sent is done', async () => {
+  await import('./index')
+  send(message, sender)
+  send({ type: 'finish', url: message.url }, sender)
+  await vi.waitFor(() => {
+    expect(saved.entries).toEqual([
+      expect.objectContaining({ removed: expect.objectContaining({ as: 'done' }) as unknown }),
+    ])
+  })
+})
+
 test('an ordinary page load saves nothing', async () => {
   let report = vi.spyOn(console, 'error').mockReturnValue()
   await import('./index')

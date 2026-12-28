@@ -1,11 +1,22 @@
-import type { ArriveMessage, EditMessage, LeaveMessage, SubmitMessage } from '../shared/messages'
+import type {
+  ArriveMessage,
+  EditMessage,
+  FinishMessage,
+  LeaveMessage,
+  SubmitMessage,
+} from '../shared/messages'
 import { isField } from './fields'
-import { cameFrom, hasForm, looksFinished } from './outcome'
-import { opensHere } from './submit'
+import { cameFrom, hasError, hasForm, looksFinished, watchLook } from './outcome'
+import { closesDialog, opensHere } from './submit'
 import { createTracker, shouldSend, type Progress } from './tracker'
+import { watch } from './watch'
 
-let { edited, isListed } = createTracker()
+let { edited, isListed, countAnswers } = createTracker()
 let last: Progress | undefined
+
+/** A form the page is sending itself, so there may be no next page to show whether it worked. */
+type Sending = { url: string; button: Element | null; looksSent: () => boolean; stop: () => void }
+let sending: Sending | undefined
 
 // Long enough for most pages to show their message or next form.
 let settleTime = 1000
@@ -16,6 +27,8 @@ let showsForm = false
 // Listening on the window first means a page can't stop the event before it gets here.
 addEventListener('input', onInput, { capture: true, passive: true })
 addEventListener('submit', onSubmit, { capture: true })
+addEventListener('pointerdown', onTouch, { capture: true, passive: true })
+addEventListener('keydown', onTouch, { capture: true, passive: true })
 addEventListener('pagehide', onLeave)
 addEventListener('DOMContentLoaded', () => {
   settling = setTimeout(settle, settleTime)
@@ -39,18 +52,49 @@ function onInput(event: Event) {
 function onSubmit(event: SubmitEvent) {
   let form = event.composedPath()[0]
   if (!event.isTrusted || !(form instanceof HTMLFormElement)) return
+  let button = event.submitter
+  if (!isListed(form) || closesDialog(form, button)) return
+  sending?.stop()
   // Worked out now, because the page may clear the form or change its address next.
-  if (!isListed(form) || !opensHere(form, event.submitter)) return
   let url = last?.url ?? location.href
+  let looksSent = watchLook(form, () => countAnswers(form))
   // By then the page has had its turn, and may have stopped the submit to handle it itself.
   setTimeout(() => {
-    if (event.defaultPrevented) return
     settle()
-    send({ type: 'submit', url, visit: navigation.currentEntry?.id })
+    if (!event.defaultPrevented && opensHere(form, button)) sendSubmit(url)
+    else sending = { url, button, looksSent, stop: watch(looksSent, onSent) }
   })
 }
 
+function onSent() {
+  if (!sending) return
+  send({ type: 'finish', url: sending.url })
+  stopWatching()
+  // The next edit starts a new form, even if as many fields are filled.
+  last = undefined
+}
+
+/**
+ * Once you do something else, the form may go because of that, as when you close a dialog. This only
+ * needs to know that a key or button was pressed, so it never looks at which one.
+ */
+function onTouch(event: Event) {
+  if (!sending || !event.isTrusted) return
+  if (sending.button && event.composedPath().includes(sending.button)) return
+  if (sending.looksSent()) onSent()
+  else stopWatching()
+}
+
+function stopWatching() {
+  sending?.stop()
+  sending = undefined
+}
+
 function onLeave() {
+  // The page moved on by itself after sending a form, so the next page settles it.
+  if (sending?.looksSent()) onSent()
+  else if (sending && !hasError()) sendSubmit(sending.url)
+  stopWatching()
   if (!last && !showsForm) return
   // The Back button can bring this page back, and then the next edit has to be sent again.
   last = undefined
@@ -79,7 +123,13 @@ function settle() {
   })
 }
 
-function send(message: EditMessage | SubmitMessage | LeaveMessage | ArriveMessage) {
+function sendSubmit(url: string) {
+  send({ type: 'submit', url, visit: navigation.currentEntry?.id })
+}
+
+type Message = EditMessage | SubmitMessage | FinishMessage | LeaveMessage | ArriveMessage
+
+function send(message: Message) {
   chrome.runtime.sendMessage(message).catch((error: unknown) => {
     console.error('Loose Ends could not update the list', error)
   })
