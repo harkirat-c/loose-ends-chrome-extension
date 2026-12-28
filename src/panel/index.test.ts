@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import html from './index.html?raw'
 
-let get = vi.fn<() => Promise<{ entries?: unknown }>>()
+let get = vi.fn<() => Promise<{ entries?: unknown; muted?: unknown }>>()
 let getSession = vi.fn<() => Promise<{ saveFailed?: boolean }>>()
 let sendMessage = vi.fn<(message: unknown) => Promise<boolean>>()
 let createTab = vi.fn<(options: { url: string }) => Promise<void>>()
@@ -344,4 +344,39 @@ test('muting pulls out the thread of every form on the site, and says if it fail
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be muted')
   })
   expect(document.querySelectorAll('li.muted')).toHaveLength(0)
+})
+
+test('muting works while another site is already muted', async () => {
+  get.mockResolvedValue({ entries: [form], muted: ['old.example'] })
+  await import('./index')
+  await waitForHeading('1 form left hanging')
+  let row = press('Mute site')
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'remove', url: form.url, as: 'muted' })
+  expect([...document.querySelectorAll('li.muted')]).toEqual([row])
+})
+
+test('unmuting takes a site off the muted list and moves focus to the heading', async () => {
+  get.mockResolvedValue({ muted: ['a.example', 'b.example'] })
+  await import('./index')
+  await waitForHeading('No forms left hanging')
+  get.mockResolvedValue({ muted: ['b.example'] })
+  press('Unmute')
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'unmute', site: 'a.example' })
+  await vi.waitFor(() => {
+    expect([...document.querySelectorAll('li p')].map((name) => name.textContent)).toEqual(['b.example'])
+  })
+  expect(document.activeElement).toBe(document.querySelector('h1'))
+})
+
+test('says when unmuting fails, and keeps the site listed', async () => {
+  vi.spyOn(console, 'error').mockReturnValue()
+  get.mockResolvedValue({ muted: ['a.example'] })
+  sendMessage.mockResolvedValue(false)
+  await import('./index')
+  await waitForHeading('No forms left hanging')
+  let row = press('Unmute')
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be unmuted')
+  })
+  expect(row?.isConnected).toBe(true)
 })

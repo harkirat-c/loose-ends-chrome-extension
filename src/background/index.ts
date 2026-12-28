@@ -5,6 +5,7 @@ import {
   applyRemoval,
   applyRestart,
   applyUndo,
+  applyUnmute,
   type Saved,
 } from '../shared/saved'
 import { setSaveFailed } from '../shared/storage'
@@ -42,6 +43,7 @@ chrome.sidePanel
 function run(command: Command): Promise<boolean> {
   if (command.type === 'start-again') return deleteDamagedList()
   if (command.type === 'undo') return updateSaved(applyUndo)
+  if (command.type === 'unmute') return updateSaved((saved) => applyUnmute(saved, command.site))
   let { url, as } = command
   return updateSaved((saved) => applyRemoval(saved, url, as, Date.now()))
 }

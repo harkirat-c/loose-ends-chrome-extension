@@ -55,3 +55,5 @@
 **Mark a removed form instead of moving it.** Keeping a separate copy for undo was rejected, because it would miss tabs that close in the meantime and need two writes that could half fail. Deleting it exactly on time would need the `alarms` permission, so it goes with the first change after ten minutes instead.
 
 **Skip muted sites in the service worker, not on the page.** Telling the content script would mean letting it read the muted sites, and it runs inside pages that shouldn't see them. The cost is a few messages that are thrown away.
+
+**Always show muted sites, at the bottom of the panel.** A settings page was rejected because one short list doesn't need its own page. Hiding it behind a toggle was rejected because a site muted by mistake would be easy to forget. It only appears once a site is muted.

@@ -76,6 +76,7 @@ let commands = [
   { type: 'remove', url: 'https://example.com/apply', as: 'dismissed' },
   { type: 'remove', url: 'https://example.com/apply', as: 'muted' },
   { type: 'undo' },
+  { type: 'unmute', site: 'example.com' },
 ]
 
 test.each(commands)('the panel may send $type $as', (command) => {
@@ -102,6 +103,8 @@ test.each([
   { type: 'remove', url: 1, as: 'done' },
   { type: 'remove', url: 'https://example.com/apply' },
   { type: 'remove', url: 'https://example.com/apply', as: 'sold' },
+  { type: 'unmute' },
+  { type: 'unmute', site: 1 },
 ])('%j is not a command, even from the panel', (other) => {
   expect(readCommand(other, panel, 'abc')).toBeUndefined()
 })

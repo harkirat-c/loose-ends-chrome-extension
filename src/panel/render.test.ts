@@ -19,10 +19,11 @@ let done = vi.fn<(url: string, row: Element) => void>()
 let dismiss = vi.fn<(url: string, row: Element) => void>()
 let mute = vi.fn<(url: string) => void>()
 let undo = vi.fn<() => void>()
+let unmute = vi.fn<(site: string) => void>()
 
-function show(items: Item[], removed?: Undo) {
+function show(items: Item[], removed?: Undo, muted: string[] = []) {
   let main = document.createElement('main')
-  main.append(...render(items, removed, { jumpBack, done, dismiss, mute, undo }))
+  main.append(...render(items, removed, muted, { jumpBack, done, dismiss, mute, undo, unmute }))
   return main
 }
 
@@ -121,4 +122,24 @@ test('each form has a button that mutes its whole site', () => {
   expect(button?.ariaLabel).toBe('Mute site club.example')
   button?.click()
   expect(mute).toHaveBeenCalledExactlyOnceWith('https://club.example/')
+})
+
+test('muted sites are listed by name as plain text, even when there are no forms', () => {
+  let main = show([], undefined, ['club.example', '<b>a.example</b>'])
+  let names = [...main.querySelectorAll('.sites li p')].map((name) => name.textContent)
+  expect(names).toEqual(['<b>a.example</b>', 'club.example'])
+  expect(main.querySelector('.sites h2')?.textContent).toBe('Muted sites')
+  expect(main.querySelector('.sites svg')?.getAttribute('aria-hidden')).toBe('true')
+})
+
+test('each muted site has its own button to unmute it', () => {
+  let button = show([item()], undefined, ['a.example', 'club.example']).querySelectorAll('.sites button')[1]
+  expect(button?.textContent).toBe('Unmute')
+  expect(button?.ariaLabel).toBe('Unmute club.example')
+  if (button instanceof HTMLElement) button.click()
+  expect(unmute).toHaveBeenCalledExactlyOnceWith('club.example')
+})
+
+test('nothing is said about muted sites when there are none', () => {
+  expect(show([item()]).querySelector('.sites')).toBeNull()
 })

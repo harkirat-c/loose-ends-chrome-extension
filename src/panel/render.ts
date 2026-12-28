@@ -1,4 +1,4 @@
-import { seam, toThread } from './thread'
+import { holes, seam, toThread } from './thread'
 import { idleMinutes, type Item, type Undo } from './view'
 
 export type Problem = { title: string; detail: string; fix: string }
@@ -9,6 +9,7 @@ export type Actions = {
   dismiss: (url: string, row: Element) => void
   mute: (url: string) => void
   undo: () => void
+  unmute: (site: string) => void
 }
 
 export let saveFailed =
@@ -19,6 +20,8 @@ export let jumpFailed = 'That form couldn’t be opened. Try again, or open the 
 export let removeFailed = 'That form couldn’t be taken off the list. Try again.'
 
 export let muteFailed = 'That site couldn’t be muted. Try again.'
+
+export let unmuteFailed = 'That site couldn’t be unmuted. Try again.'
 
 export let undoFailed = 'That couldn’t be undone. Try again.'
 
@@ -48,11 +51,17 @@ export function renderNotice(words: string): Element {
 }
 
 /** Builds the list. Titles come from web pages, so they only ever go in as text. */
-export function render(items: Item[], undo: Undo | undefined, actions: Actions): Element[] {
+export function render(
+  items: Item[],
+  undo: Undo | undefined,
+  muted: readonly string[],
+  actions: Actions,
+): Element[] {
   return [
     renderHeading(headline(items.length)),
     ...(undo ? [renderUndo(undo, actions)] : []),
     ...(items.length > 0 ? [renderList(items, actions)] : renderEmpty()),
+    ...(muted.length > 0 ? [renderMuted(muted, actions)] : []),
   ]
 }
 
@@ -84,14 +93,36 @@ function renderHeading(content: string): HTMLElement {
 }
 
 function renderEmpty(): Element[] {
-  let drawing = svg('svg', { class: 'thread seam moss', 'aria-hidden': 'true' })
-  let { y, dashes } = seam
-  drawing.append(svg('line', { x2: '100%', y1: y, y2: y, 'stroke-dasharray': dashes }))
   return [
-    drawing,
+    renderSeam('moss', seam.dashes),
     text('p', 'Forms you start and leave unfinished show up here.'),
     text('p', `One that is still open in a tab shows up after ${idleMinutes} minutes without edits.`),
   ]
+}
+
+function renderSeam(look: string, dashes: string): SVGElement {
+  let drawing = svg('svg', { class: `thread seam ${look}`, 'aria-hidden': 'true' })
+  drawing.append(svg('line', { x2: '100%', y1: seam.y, y2: seam.y, 'stroke-dasharray': dashes }))
+  return drawing
+}
+
+function renderMuted(muted: readonly string[], { unmute }: Actions): Element {
+  let list = document.createElement('ul')
+  // In order of name, so a site is easy to find.
+  for (let site of muted.toSorted()) {
+    let button = renderButton('Unmute', () => {
+      unmute(site)
+    })
+    button.ariaLabel = `Unmute ${site}`
+    let row = document.createElement('li')
+    row.dataset.key = site
+    row.append(text('p', site), button)
+    list.append(row)
+  }
+  let section = document.createElement('section')
+  section.className = 'sites'
+  section.append(renderSeam('holes', holes), text('h2', 'Muted sites'), list)
+  return section
 }
 
 function renderItem(item: Item, { jumpBack, done, dismiss, mute }: Actions): HTMLElement {

@@ -194,6 +194,10 @@ p {
   stroke: var(--plum);
 }
 
+.holes {
+  stroke: var(--faded);
+}
+
 .notice {
   margin-bottom: 1.25rem;
   color: var(--ink);
@@ -226,14 +230,48 @@ li button {
   margin: 0.5rem 1.25rem 0 0;
 }
 
+/* Muted sites are here to be found, not to compete with the forms above. */
+.sites h2 {
+  color: var(--faded);
+  font-size: 1rem;
+}
+
+.sites ul {
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1.25rem;
+  margin-top: 0.25rem;
+}
+
+/* Lines the buttons up after the longest name. */
+.sites li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+.sites p {
+  margin: 0;
+  color: var(--ink);
+}
+
+.sites button {
+  justify-self: start;
+  margin: 0;
+  /* A long site name wraps instead. */
+  white-space: nowrap;
+}
+
 /* Jumping back is what the list is for, so the ways to clear a form stay in the background. */
-li button + button {
+li button + button,
+.sites button {
   color: var(--faded);
   font-weight: 400;
   text-decoration-thickness: 1px;
 }
 
-li button + button:hover {
+li button + button:hover,
+.sites button:hover {
   color: var(--ink);
 }
 

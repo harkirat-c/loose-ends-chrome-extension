@@ -212,6 +212,21 @@ test('a muted site is not tracked until that is undone', async () => {
   })
 })
 
+test('a site is tracked again once it is unmuted from the panel', async () => {
+  saved = { muted: ['example.com', 'old.example'] }
+  await import('./index')
+  send(message, sender)
+  let { answer } = send({ type: 'unmute', site: 'example.com' }, panel)
+  await vi.waitFor(() => {
+    expect(answer).toHaveBeenCalledWith(true)
+  })
+  expect(saved).toEqual({ entries: [], muted: ['old.example'] })
+  send(message, sender)
+  await vi.waitFor(() => {
+    expect(saved.entries).toHaveLength(1)
+  })
+})
+
 test('the panel is told when a form could not be taken off the list', async () => {
   vi.spyOn(console, 'error').mockReturnValue()
   await import('./index')

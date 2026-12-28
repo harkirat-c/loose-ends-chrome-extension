@@ -15,6 +15,7 @@ import {
   saveFailed,
   unavailable,
   undoFailed,
+  unmuteFailed,
   type Actions,
 } from './render'
 import { updateChildren } from './update'
@@ -34,12 +35,15 @@ let actions: Actions = {
     remove(url, [row], 'dismissed')
   },
   mute: (url) => {
-    let rows = [...document.querySelectorAll('li')]
+    let rows = [...document.querySelectorAll<HTMLElement>('main > ul > li')]
     let isMuted = ({ dataset }: HTMLElement) => dataset.key && siteOf(dataset.key) === siteOf(url)
     remove(url, rows.filter(isMuted), 'muted')
   },
   undo: () => {
     attempt(send({ type: 'undo' }), undoFailed)
+  },
+  unmute: (site) => {
+    attempt(send({ type: 'unmute', site }), unmuteFailed)
   },
 }
 
@@ -57,12 +61,12 @@ async function load() {
   let thisLoad = ++lastLoad
   await motion
   try {
-    let [{ entries }, didSaveFail] = await Promise.all([readSaved(), readSaveFailed()])
+    let [{ entries, muted }, didSaveFail] = await Promise.all([readSaved(), readSaveFailed()])
     // A newer load has started, and this one may hold an older list.
     if (thisLoad !== lastLoad) return
     let notices = [...(didSaveFail ? [saveFailed] : []), ...(failure ? [failure] : [])]
     let now = Date.now()
-    let list = render(toItems(entries, now), toUndo(entries, now), actions)
+    let list = render(toItems(entries, now), toUndo(entries, now), muted, actions)
     show([...notices.map(renderNotice), ...list])
   } catch (error) {
     if (thisLoad !== lastLoad) return

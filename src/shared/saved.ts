@@ -48,6 +48,17 @@ export function applyUndo({ entries, muted }: Saved): Saved {
   }
 }
 
+/** Tracks a site again. Its forms come back too, if muting it can still be undone. */
+export function applyUnmute(saved: Saved, site: string): Saved {
+  let { entries, muted } = saved
+  if (!muted.includes(site)) return saved
+  let isLatest = entries.some(({ url, removed }) => removed?.as === 'muted' && siteOf(url) === site)
+  return {
+    entries: isLatest ? undoRemoval(entries) : entries,
+    muted: muted.filter((other) => other !== site),
+  }
+}
+
 /** Checks data read from storage. */
 export function isMuted(value: unknown): value is Saved['muted'] {
   return Array.isArray(value) && value.every((site) => typeof site === 'string')

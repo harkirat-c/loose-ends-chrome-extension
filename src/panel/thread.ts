@@ -18,6 +18,9 @@ let maxStitches = 12
 /** The same stitches as one dashed line, for a finished seam that runs all the way across. */
 export let seam = { y: top, dashes: `${stitch} ${step - stitch}` }
 
+/** The needle holes left where those stitches were pulled out. A dash of no length is a dot. */
+export let holes = `0 ${stitch} 0 ${step - stitch}`
+
 let tailWidth = 64
 // These all have the same four curves, so that CSS can turn any tail into the knot.
 let tails = [
