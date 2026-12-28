@@ -16,6 +16,16 @@ let fillable = 'form, input, select, textarea'
 let buttons = 'button, input, [role="button"]'
 let errorWords = /\b(error|failed|failure|wrong|invalid|expired|denied|not found|try again)\b/i
 
+/** How far a page has got: still loading, showing something to do, or perhaps the end. */
+export type Look = 'loading' | 'unfinished' | 'finished'
+
+export function lookOf(load: Load): Look {
+  if (!looksFinished(load)) return 'unfinished'
+  // A file such as a picture, opened by itself, has no body.
+  let isBlank = !document.querySelector('body')?.innerText.trim()
+  return isBlank || isBusy() ? 'loading' : 'finished'
+}
+
 /** Whether this page could be the end of a submit: it loaded well, with no error or form to fill in. */
 export function looksFinished({ type, responseStatus }: Load): boolean {
   let isAnswer = type === 'navigate' && responseStatus >= 200 && responseStatus < 400
@@ -66,8 +76,13 @@ export function watchLook(
     let isHidden = wasShown && !isShown()
     let isEmptied = hadAnswers && countAnswers() === 0
     if (!isGone && !isBare && !isHidden && !isEmptied) return false
-    return !hasError() && shown(busyParts).length === 0 && !hasNextStep(before)
+    return !hasError() && !isBusy() && !hasNextStep(before)
   }
+}
+
+function isBusy(): boolean {
+  // Pictures are often marked as loading too, long after the page itself is ready.
+  return shown(busyParts).some((part) => !part.matches('img, picture, video, iframe'))
 }
 
 /** Whether there is something to go on with that wasn't there before. */

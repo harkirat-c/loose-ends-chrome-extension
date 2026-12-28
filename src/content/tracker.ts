@@ -1,7 +1,7 @@
 import { cleanUrl } from '../shared/url'
-import { describe, fieldKind, type Field } from './fields'
+import { describe, fieldKind, isField, type Field } from './fields'
 import { formKind, type FormKind } from './forms'
-import { formFor, partsOf, type Form } from './groups'
+import { controlsOf, formFor, partsOf, type Form } from './groups'
 
 export type Progress = { url: string; filled: number; at: number }
 
@@ -21,6 +21,8 @@ export function createTracker() {
   // Once sensitive, always sensitive: "Show password" turns a password into an ordinary text box.
   let skipped = new WeakSet<Element>()
   let uncounted = new WeakSet<Field>()
+  // A form may grow while you type, so what came before it could be tracked still counts.
+  let typed = new WeakSet<Field>()
   // Many sites swap one step of a form for the next without loading a page.
   let left: Form | undefined
   let earlier = new WeakSet<Field>()
@@ -41,12 +43,15 @@ export function createTracker() {
         started.delete(form)
         return mostFilled()
       }
-      if (kind !== 'trackable' && !(smallSteps.has(kind) && isUnderWay(form))) return undefined
       if (fieldKind(field) !== 'ordinary') {
         uncounted.add(field)
         return undefined
       }
-      addAnswer(form, field)
+      typed.add(field)
+      if (kind !== 'trackable' && !(smallSteps.has(kind) && isUnderWay(form))) return undefined
+      for (let part of controlsOf(form)) {
+        if (isField(part) && typed.has(part)) addAnswer(form, part)
+      }
     }
     return mostFilled()
   }

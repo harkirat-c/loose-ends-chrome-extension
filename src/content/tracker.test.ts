@@ -354,3 +354,33 @@ test('a form still on the page keeps its answers to itself', () => {
   expect(edited(type('x'))).toBe(2)
   expect(isListed(findForm(1))).toBe(false)
 })
+
+test('a form that grows while you type counts what you typed before', () => {
+  show('<form><input name="a"><input name="p" type="password"></form>')
+  let form = findForm()
+  form.append(Object.assign(document.createElement('button'), { textContent: 'Sign up' }))
+  let { edited } = createTracker()
+  expect(edited(type('a'))).toBeUndefined()
+  let extra = ['b', 'c'].map((name) => Object.assign(document.createElement('input'), { name }))
+  form.append(...extra)
+  expect(edited(type('b'))).toBe(2)
+})
+
+test('a password typed before a form has loaded is never counted', () => {
+  show('<form><input name="p" type="password" autocomplete="new-password"></form>')
+  let { edited } = createTracker()
+  expect(edited(type('p'))).toBeUndefined()
+  find('p').setAttribute('type', 'text')
+  find('p').removeAttribute('autocomplete')
+  findForm().append(...['a', 'b'].map((name) => Object.assign(document.createElement('input'), { name })))
+  expect(edited(type('a'))).toBe(1)
+})
+
+test('fields count what you typed before their button loads', () => {
+  show('<main><input name="a"><input name="b"></main>')
+  let { edited } = createTracker()
+  expect(edited(type('a'))).toBeUndefined()
+  let button = Object.assign(document.createElement('button'), { textContent: 'Send' })
+  document.querySelector('main')?.append(button)
+  expect(edited(type('b'))).toBe(2)
+})

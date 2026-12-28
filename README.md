@@ -26,11 +26,11 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 Some sites don't put a `<form>` around their fields. `src/content/groups.ts` then groups the fields by the part of the page they are in: a dialog, the main part or the whole page. They are tracked only if a button there says something like "Send", "Save" or "Next", so most filters and toggles stay off the list. Fields in the page's header, menu, sidebar or footer are left out.
 
-`src/content/tracker.ts` counts the fields you filled in. It looks at a value only to see whether it is empty, and it ignores typing faked by scripts. If a tracked form turns out to be a login, payment or code form, it is forgotten.
+`src/content/tracker.ts` counts the fields you filled in. A form may load late or grow while you type, and what you typed before still counts. It looks at a value only to see whether it is empty, and it ignores typing faked by scripts. If a tracked form turns out to be a login, payment or code form, it is forgotten.
 
 When a form is about to load its answer in the same tab, Chrome tells the page's scripts which form it was, even if the site sent it with `form.submit()`. The form is then marked as submitted, but it stays on the list, because that may still fail.
 
-The next page in that tab settles it. A second after any page loads, `src/content/outcome.ts` tells the service worker which site led to it and whether it looks like the end: it loaded without an error and shows no error message or other form to fill in. If the form's own page or site led there within a minute, the form is marked done, and you can undo that. If anything is unclear, the form stays listed.
+The next page in that tab settles it. `src/content/outcome.ts` decides whether a page looks like the end: it loaded without an error and shows no error message or other form to fill in. It must look that way for three seconds, with no spinner, in case a form is still loading (`src/content/settle.ts`). The page then tells the service worker, along with which site led to it. If the form's own page or site led there within a minute, the form is marked done, and you can undo that. If anything is unclear, the form stays listed.
 
 If the next page shows a form, it is either the next step or yours sent back to be fixed. Either way it is still the same item, and it counts as open in that tab again. A page with only a "Continue" or "Submit" button, such as a last check of your answers, counts as a step too.
 
@@ -105,6 +105,7 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 - If you go back a step and pick a different radio button, that question may be counted twice.
 - All loose fields in one part of a page count as one form, so a login or payment among them means none are tracked.
 - A form your browser sends stays listed if its answer opens in a new tab, takes over a minute, shows any other form to fill in, or is closed within a second.
+- A next step that takes over three seconds to appear, with no spinner, is missed, and the form is marked done too early. So is one behind a spinner for over 15 seconds. Undo brings it back.
 - Problem pages are recognised by their status, their error styling, or English words in the title or main heading. One with none of these is taken as success. Undo brings the form back.
 - A page about errors, or one that shows an unrelated error, keeps a sent form listed.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.

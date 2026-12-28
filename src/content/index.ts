@@ -8,7 +8,8 @@ import type {
 import { isField } from './fields'
 import { buttonText, isButton, saysClose, saysNext } from './forms'
 import { formFor, type Form } from './groups'
-import { cameFrom, hasError, hasForm, isOnlyStep, looksFinished, watchLook } from './outcome'
+import { cameFrom, hasError, hasForm, isOnlyStep, lookOf, looksFinished, watchLook } from './outcome'
+import { waitToSettle } from './settle'
 import { canReopen, closesDialog, formOf, sendsItself } from './submit'
 import { createTracker, shouldSend, type Progress } from './tracker'
 import { watch } from './watch'
@@ -26,9 +27,7 @@ type Sending = {
 }
 let sending: Sending | undefined
 
-// Long enough for most pages to show their message or next form.
-let settleTime = 1000
-let settling: ReturnType<typeof setTimeout> | undefined
+let settling: ReturnType<typeof waitToSettle> | undefined
 // Set if the form from an earlier page may have come back here, so leaving matters too.
 let showsForm = false
 
@@ -41,7 +40,8 @@ addEventListener('pointerdown', onTouch, { capture: true, passive: true })
 addEventListener('keydown', onTouch, { capture: true, passive: true })
 addEventListener('pagehide', onLeave)
 addEventListener('DOMContentLoaded', () => {
-  settling = setTimeout(settle, settleTime)
+  let load = pageLoad()
+  if (load) settling = waitToSettle(() => lookOf(load), settle)
 })
 
 function onInput(event: Event) {
@@ -135,6 +135,7 @@ function stopWatching() {
 }
 
 function onLeave() {
+  settling?.leave()
   // The page moved on by itself after sending a form, so the next page settles it.
   if (sending?.looksSent()) onSent()
   else if (sending && !hasError()) sendSubmit(sending.url, true)
@@ -150,13 +151,13 @@ function onLeave() {
  * worker knows if one was waiting. An edit or a submit here comes after that, so it can't wait.
  */
 function settle() {
-  if (settling === undefined) return
-  clearTimeout(settling)
+  if (!settling) return
+  settling.stop()
   settling = undefined
   // Chrome may load a link ahead of time, while you are still on the page before it.
   if ('prerendering' in document && document.prerendering) return
-  let [load] = performance.getEntriesByType('navigation')
-  if (!(load instanceof PerformanceNavigationTiming)) return
+  let load = pageLoad()
+  if (!load) return
   showsForm = hasForm()
   send({
     type: 'arrive',
@@ -166,6 +167,11 @@ function settle() {
     hasForm: showsForm,
     canReopen: load.redirectCount > 0,
   })
+}
+
+function pageLoad(): PerformanceNavigationTiming | undefined {
+  let [load] = performance.getEntriesByType('navigation')
+  return load instanceof PerformanceNavigationTiming ? load : undefined
 }
 
 function sendSubmit(url: string, opens: boolean) {

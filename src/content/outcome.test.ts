@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { cameFrom, hasForm, isOnlyStep, looksFinished, watchLook } from './outcome'
+import { cameFrom, hasForm, isOnlyStep, lookOf, looksFinished, watchLook } from './outcome'
 
 let load = { type: 'navigate', responseStatus: 200 } as const
 
@@ -13,6 +13,12 @@ beforeEach(() => {
   Object.assign(Element.prototype, {
     checkVisibility(this: Element) {
       return !this.closest('[hidden]')
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, 'innerText', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.textContent
     },
   })
 })
@@ -275,4 +281,25 @@ test('a last check with no form looks sent once its button goes', () => {
   expect(looksSent()).toBe(false)
   show('<p>Thanks</p><a href="/">Home</a>', main)
   expect(looksSent()).toBe(true)
+})
+
+test.each([
+  ['a thank-you page', 'finished', '<h1>Thanks</h1>'],
+  ['a spinner', 'loading', '<h1>Your application</h1><div class="spinner"></div>'],
+  ['nothing yet', 'loading', '<div id="root"></div>'],
+  ['a form beside a spinner', 'unfinished', `${contact}<div class="spinner"></div>`],
+  ['a picture that loads late', 'finished', '<h1>Thanks</h1><img class="lazyloading">'],
+])('a page with %s looks %s', (_, expected, html) => {
+  show(html)
+  expect(lookOf(load)).toBe(expected)
+})
+
+test('a picture or data file opened by itself has no body, and is no cause for an error', () => {
+  let { body } = document
+  body.remove()
+  try {
+    expect(lookOf(load)).toBe('loading')
+  } finally {
+    document.documentElement.append(body)
+  }
 })

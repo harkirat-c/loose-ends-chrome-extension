@@ -27,6 +27,12 @@ beforeEach(async () => {
       return this.isConnected
     },
   })
+  Object.defineProperty(HTMLElement.prototype, 'innerText', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.textContent
+    },
+  })
   await import('./index')
 
   document.title = 'Apply'
@@ -279,7 +285,7 @@ test('a submit is for the link the form was listed under, even if the address ha
 })
 
 function arrive() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
   listeners['DOMContentLoaded']?.(new Event('DOMContentLoaded'))
 }
 
@@ -299,7 +305,7 @@ test('says how a page looks once it has had a moment to settle', () => {
   stubLoad()
   arrive()
   expect(sendMessage).not.toHaveBeenCalled()
-  document.body.replaceChildren()
+  document.body.replaceChildren('Thanks')
   vi.runAllTimers()
   expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
     type: 'arrive',
@@ -309,6 +315,31 @@ test('says how a page looks once it has had a moment to settle', () => {
     hasForm: false,
     canReopen: true,
   })
+})
+
+test('a form that loads late on the next page is waited for', () => {
+  stubLoad()
+  document.body.replaceChildren('Your application')
+  arrive()
+  vi.advanceTimersByTime(2500)
+  expect(sendMessage).not.toHaveBeenCalled()
+  document.body.replaceChildren(step('c', 'd'))
+  vi.advanceTimersByTime(1000)
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ type: 'arrive', isEnd: false, hasForm: true }),
+  )
+})
+
+test('leaving a thank-you page early still says that it looked finished', () => {
+  stubLoad()
+  document.body.replaceChildren('Thanks')
+  arrive()
+  vi.advanceTimersByTime(1000)
+  leave()
+  vi.runAllTimers()
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: 'arrive', isEnd: true }),
+  )
 })
 
 test('typing before the page has settled tells how it looks first', () => {

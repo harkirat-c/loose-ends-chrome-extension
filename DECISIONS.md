@@ -85,3 +85,5 @@
 **Only link to a step that will open again.** The answer to a posted form often shows an error when reopened. So the link moves only if the site redirected to the step or the form wasn't posted. This also tells a next step from a form sent back to be fixed, which sites rarely redirect to.
 
 **A press on a button links two steps on one page.** Adding up every form that appears would mix a step with an unrelated pop-up. Recognising "Next" and "Back" by their words was rejected, because it would only work in English. So any button in the form counts, except ones such as "Cancel".
+
+**Give a page three seconds before calling it the end.** One second was too short for forms that load late, and waiting for the page to stop changing was rejected because adverts and clocks never do. A page that shows a form settles at once, and leaving a thank-you page early still counts.
