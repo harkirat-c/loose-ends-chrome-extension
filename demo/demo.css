@@ -29,7 +29,8 @@ main {
   gap: 3rem 2.5rem;
 }
 
-form {
+form,
+section {
   display: grid;
   gap: 0.75rem;
   align-content: start;
@@ -40,7 +41,8 @@ h2 {
   font-size: 1.25rem;
 }
 
-form p {
+form p,
+section p {
   margin: 0;
 }
 

@@ -57,3 +57,31 @@
 **Skip muted sites in the service worker, not on the page.** Telling the content script would mean letting it read the muted sites, and it runs inside pages that shouldn't see them. The cost is a few messages that are thrown away.
 
 **Always show muted sites, at the bottom of the panel.** A settings page was rejected because one short list doesn't need its own page. Hiding it behind a toggle was rejected because a site muted by mistake would be easy to forget. It only appears once a site is muted.
+
+**A submit is a clue, not proof.** Marking a form done as soon as it is submitted was rejected, because the server can still turn it down and you would lose track of it. So it is only marked as submitted, and stays listed. The page's own code runs first, since it may stop the submit and handle it itself.
+
+**The next page decides if a submit worked.** Looking for words such as "thank you" was rejected, because it would need every language. Instead the page must load without an error, show no other form, and be reached from the form's own page or site within a minute. A false "done" is worse than a form that stays too long, so anything unclear stays listed.
+
+**Every page reports that it has loaded.** Letting pages ask whether a submit is waiting was rejected, because they would learn about your list. The `webNavigation` permission was rejected because it adds a warning. The cost is one small message per page.
+
+**Look for errors, not for success.** Error styling is recognised by class names, which sites write in English in any language. `role="alert"` was rejected as a sign, because many sites use it for "sent" messages too.
+
+**Match a submit by Chrome's visit ID.** Trusting that the last page was on the same site was rejected after testing: Chrome's own "can't connect" page counts as that site, so opening any page afterwards marked the form done.
+
+**A form that is sent back stays one item.** Listing it under its new address was rejected, because that page often exists only as an answer, so jumping back to it would fail.
+
+**Watch the form, not the network.** Seeing whether a site's own request worked would need the `webRequest` permission or code inside the page. Both were rejected as too intrusive. What happens to the form says nearly as much, and anything unclear stays listed.
+
+**Stop watching once you do something else.** Counting any form that disappears was rejected, because closing a pop-up form after an error looks the same as sending it.
+
+**Let Chrome say which form was sent.** Working it out from the form's target, method and address was built first, then dropped. Chrome's `navigate` event covers all of that, and `form.submit()` too, which gives no submit event. Replacing `form.submit()` with our own version was rejected, because it means running code inside the page.
+
+**Group loose fields by the part of the page they are in.** Guessing the smallest box around them was rejected, because it could split a card number from the address beside it and track half a checkout. A large group is more likely to be skipped than to hide something sensitive.
+
+**Loose fields need a button that sends them.** Tracking any two fields was rejected, because filters, settings and editors would fill the list. The cost is that the button's words must be in English.
+
+**A form with several steps is one item.** Listing each step was rejected, because one application would fill the list. The item links to the step you last filled in, since that is where you stopped.
+
+**Only link to a step that will open again.** The answer to a posted form often shows an error when reopened. So the link moves only if the site redirected to the step or the form wasn't posted. This also tells a next step from a form sent back to be fixed, which sites rarely redirect to.
+
+**A press on a button links two steps on one page.** Adding up every form that appears would mix a step with an unrelated pop-up. Recognising "Next" and "Back" by their words was rejected, because it would only work in English. So any button in the form counts, except ones such as "Cancel".

@@ -1,6 +1,15 @@
 import { expect, test } from 'vitest'
 import type { Entry } from './entries'
-import { applyEdit, applyRemoval, applyUndo, applyUnmute, isMuted, type Saved } from './saved'
+import {
+  applyArrival,
+  applyEdit,
+  applyRemoval,
+  applySubmit,
+  applyUndo,
+  applyUnmute,
+  isMuted,
+  type Saved,
+} from './saved'
 
 function entry(url: string): Entry {
   return { url, title: 'Apply', filled: 2, startedAt: 1, editedAt: 1, tabs: [] }
@@ -33,6 +42,27 @@ test('a muted site gets no new forms, but others do', () => {
   expect(applyEdit(muted, { ...edit, url: club.url }).entries).toHaveLength(1)
   // A different site, even though the names look alike.
   expect(applyEdit(muted, { ...edit, url: 'https://notjobs.example/' }).entries).toHaveLength(1)
+})
+
+test('a submit is noted on its form, and muted sites stay as they were', () => {
+  let submitted = { tab: 1, at: 9 }
+  let after = applySubmit(saved, { url: club.url, ...submitted })
+  expect(after.entries).toEqual([jobs, { ...club, submitted }, moreJobs])
+  expect(after.muted).toBe(saved.muted)
+})
+
+test('a form that was done by submitting it can be brought back', () => {
+  let sent = applySubmit(saved, { url: club.url, tab: 1, at: 9 })
+  let done = applyArrival(sent, {
+    tab: 1,
+    url: 'https://club.example/thanks',
+    from: 'https://club.example',
+    isEnd: true,
+    hasForm: false,
+    at: 10,
+  })
+  expect(done.entries[1]).toEqual({ ...club, removed: { as: 'done', at: 10 } })
+  expect(applyUndo(done)).toEqual(saved)
 })
 
 test('undoing a mute brings back all its forms and unmutes only that site', () => {

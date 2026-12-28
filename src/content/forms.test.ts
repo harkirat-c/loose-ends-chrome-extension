@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formKind } from './forms'
+import { formKind, saysSend } from './forms'
 
 let name = '<input name="name">'
 let email = '<input name="email" type="email">'
@@ -101,4 +101,40 @@ test.each([
 
 test('fields named like form properties do not break it', () => {
   expect(kind('<input name="elements"><input name="id"><input name="action">')).toBe('trackable')
+})
+
+function looseKind(html: string) {
+  let page = new DOMParser().parseFromString(html, 'text/html')
+  document.body.replaceChildren(...page.body.childNodes)
+  return formKind(document.body)
+}
+
+test.each([
+  ['with a button that sends them', '<button>Submit</button>', 'trackable'],
+  ['with a drawn button', '<div role="button">Create account</div>', 'trackable'],
+  ['with a button to the next step', '<button type="button">Next</button>', 'trackable'],
+  ['with no button', '', 'widget'],
+  ['that filter a list', '<button>Apply filters</button><button>Next page</button>', 'widget'],
+  ['that search', '<button>Reset</button><button>Search</button>', 'search'],
+  ['that pay', '<button>Send</button><button type="button">Pay now</button>', 'payment'],
+  ['that log in', '<input type="password"><button>Log in</button><button>Sign up</button>', 'login'],
+  ['beside a form with a button', '<form><button>Send</button></form>', 'widget'],
+])('fields outside a form %s', (_, html, expected) => {
+  expect(looseKind(name + email + html)).toBe(expected)
+})
+
+test('one field outside a form is too short', () => {
+  expect(looseKind(name + '<button>Send</button>')).toBe('short')
+})
+
+test.each([
+  ['Submit application', true],
+  ['Save', true],
+  ['Save and continue', false],
+  ['Save for later', false],
+  ['Cancel request', false],
+  ['Resend', false],
+  ['Menu', false],
+])('a button that says "%s" sends its form: %s', (text, expected) => {
+  expect(saysSend(text)).toBe(expected)
 })

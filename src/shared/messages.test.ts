@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest'
-import { readCommand, readEdit, readLeave, type Sender } from './messages'
+import {
+  readArrival,
+  readCommand,
+  readEdit,
+  readFinish,
+  readLeave,
+  readSubmit,
+  type Sender,
+} from './messages'
 
 let sender: Sender = { origin: 'https://example.com', tab: { id: 7 } }
 let message = { type: 'edit', url: 'https://example.com/apply', title: 'Apply', filled: 3 }
@@ -58,6 +66,82 @@ test.each<[string, Sender]>([
   ['the extension itself', { origin: 'chrome-extension://abc', tab: { id: 7 } }],
 ])('refuses a sender with %s', (_, from) => {
   expect(readEdit(message, from, 1000)).toBeUndefined()
+})
+
+test('a submit message gives the cleaned page, the tab and the time', () => {
+  let submit = {
+    type: 'submit',
+    url: 'https://example.com/apply?email=jane@example.com',
+    visit: 'visit-1',
+    canReopen: true,
+    typed: 'x',
+  }
+  expect(readSubmit(submit, sender, 1000)).toEqual({
+    url: 'https://example.com/apply',
+    visit: 'visit-1',
+    canReopen: true,
+    tab: 7,
+    at: 1000,
+  })
+  expect(readSubmit({ ...submit, canReopen: 'yes' }, sender, 1000)?.canReopen).toBe(false)
+  // Chrome may not know the visit, and a page could send anything.
+  for (let visit of [undefined, 9, 'my name is Jane', 'x'.repeat(100)]) {
+    expect(readSubmit({ ...submit, visit }, sender, 1000)?.visit).toBeUndefined()
+  }
+})
+
+test('a submit message is refused if it is for another site or another kind of message', () => {
+  expect(readSubmit({ type: 'submit', url: 'https://bank.example/' }, sender, 1000)).toBeUndefined()
+  expect(readSubmit({ type: 'submit' }, sender, 1000)).toBeUndefined()
+  expect(readSubmit(message, sender, 1000)).toBeUndefined()
+  expect(readSubmit(null, sender, 1000)).toBeUndefined()
+  expect(readSubmit({ type: 'submit', url: message.url }, { origin: 'https://example.com' }, 1)).toBeUndefined()
+})
+
+test('a finish message gives the cleaned page, the tab and the time', () => {
+  let finish = { type: 'finish', url: 'https://example.com/apply?email=jane@example.com' }
+  expect(readFinish(finish, sender, 1000)).toEqual({ url: message.url, tab: 7, at: 1000 })
+  expect(readFinish({ ...finish, url: 'https://bank.example/' }, sender, 1000)).toBeUndefined()
+  expect(readFinish(message, sender, 1000)).toBeUndefined()
+})
+
+let arrive = {
+  type: 'arrive',
+  url: 'https://example.com/sent?email=jane@example.com',
+  from: 'https://example.com',
+  visit: 'visit-1',
+  isEnd: true,
+  hasForm: false,
+  canReopen: true,
+}
+
+test('an arrival gives the cleaned page, the tab, the time and only the known parts', () => {
+  expect(readArrival({ ...arrive, typed: 'x', tab: 9 }, sender, 1000)).toEqual({
+    tab: 7,
+    url: 'https://example.com/sent',
+    from: 'https://example.com',
+    visit: 'visit-1',
+    isEnd: true,
+    hasForm: false,
+    canReopen: true,
+    at: 1000,
+  })
+})
+
+test.each([
+  null,
+  message,
+  { ...arrive, from: undefined },
+  { ...arrive, isEnd: 'yes' },
+  { ...arrive, hasForm: undefined },
+  { ...arrive, canReopen: 1 },
+  { ...arrive, url: 'https://bank.example/' },
+])('%j is not an arrival', (other) => {
+  expect(readArrival(other, sender, 1000)).toBeUndefined()
+})
+
+test('an arrival from no tab is refused', () => {
+  expect(readArrival(arrive, { origin: 'https://example.com' }, 1000)).toBeUndefined()
 })
 
 test('a leave message gives the tab Chrome says it came from', () => {

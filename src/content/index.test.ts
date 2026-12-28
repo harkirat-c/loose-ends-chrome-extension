@@ -4,6 +4,7 @@ let sendMessage = vi.fn<(message: unknown) => Promise<void>>()
 let listeners: Record<string, (event: Event) => void>
 
 beforeEach(async () => {
+  vi.useRealTimers()
   vi.resetModules()
   sendMessage.mockReset().mockResolvedValue()
   vi.stubGlobal('chrome', { runtime: { sendMessage } })
@@ -11,6 +12,20 @@ beforeEach(async () => {
   listeners = {}
   vi.stubGlobal('addEventListener', (name: string, listener: (event: Event) => void) => {
     listeners[name] = listener
+  })
+  vi.stubGlobal('navigation', {
+    activation: null,
+    transition: null,
+    currentEntry: { id: 'visit-1' },
+    addEventListener: (name: string, listener: (event: Event) => void) => {
+      listeners[name] = listener
+    },
+  })
+  // jsdom has no layout, so anything on the page counts as shown.
+  Object.assign(Element.prototype, {
+    checkVisibility(this: Element) {
+      return this.isConnected
+    },
   })
   await import('./index')
 
@@ -70,6 +85,265 @@ test('typing after coming back with the Back button is sent again', () => {
   expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'edit', filled: 1 }))
 })
 
+function submit(
+  changes: { isTrusted?: boolean; defaultPrevented?: boolean; submitter?: Element } = {},
+) {
+  let form = document.querySelector('form')
+  let event = { isTrusted: true, defaultPrevented: false, submitter: null, composedPath: () => [form] }
+  listeners['submit']?.(Object.assign(event, changes))
+  // Chrome only goes to the next page if the page let it.
+  if (!event.defaultPrevented) navigate(form)
+}
+
+/** What Chrome reports when a form is about to load its answer here, even after `form.submit()`. */
+function navigate(sourceElement: Element | null, changes = {}) {
+  let event = { isTrusted: true, defaultPrevented: false, sourceElement }
+  listeners['navigate']?.(Object.assign(event, changes) as unknown as Event)
+  return event
+}
+
+let submitted = { type: 'submit', url: location.href, visit: 'visit-1', canReopen: true }
+
+test('says when you submit the form you filled in', async () => {
+  type('a', 'SECRET')
+  submit()
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith(submitted)
+  })
+})
+
+test('says when the page sends the form with no submit event', async () => {
+  type('a', 'x')
+  navigate(document.querySelector('form'))
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith(submitted)
+  })
+})
+
+test('never reads the answers that Chrome hands over with a submit', async () => {
+  let read = vi.fn()
+  type('a', 'x')
+  let event = Object.defineProperty({}, 'formData', { get: read, enumerable: false })
+  Object.assign(event, { isTrusted: true, sourceElement: document.querySelector('form') })
+  listeners['navigate']?.(event as Event)
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith(submitted)
+  })
+  expect(read).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['a link', () => document.createElement('a')],
+  ['a script', () => null],
+  ['another form', () => document.createElement('form')],
+])('going to another page because of %s sends nothing', async (_, source) => {
+  type('a', 'x')
+  navigate(source())
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('an answer the page fetches itself is watched, not waited for', async () => {
+  type('a', 'x')
+  Object.assign(navigation, { transition: {} })
+  navigate(document.querySelector('form'))
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('a form hidden while the next page loads is left for that page to settle', () => {
+  sendByScript()
+  navigate(document.querySelector('form'))
+  vi.advanceTimersByTime(0)
+  document.body.replaceChildren('One moment')
+  vi.advanceTimersByTime(5000)
+  leave()
+  expect(sendMessage).toHaveBeenCalledWith(submitted)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+})
+
+test('waits for the page to have its say before counting a submit', async () => {
+  type('a', 'x')
+  let event = navigate(document.querySelector('form'))
+  event.defaultPrevented = true
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('ignores a submit event faked by a script', async () => {
+  type('a', 'x')
+  submit({ isTrusted: false, defaultPrevented: true })
+  navigate(document.querySelector('form'), { isTrusted: false })
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+let finished = { type: 'finish', url: location.href }
+
+/** Sends the form the way pages do with JavaScript, and lets time pass from then on. */
+function sendByScript(name = 'a') {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  type(name, 'x')
+  submit({ defaultPrevented: true })
+  vi.advanceTimersByTime(0)
+}
+
+function touch(target: EventTarget = document.body, isTrusted = true) {
+  listeners['pointerdown']?.({ isTrusted, composedPath: () => [target] } as unknown as Event)
+}
+
+test('a form the page sends itself is finished once it has gone', () => {
+  sendByScript()
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+  document.body.replaceChildren('Thanks')
+  vi.advanceTimersByTime(2000)
+  expect(sendMessage).toHaveBeenLastCalledWith(finished)
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('using the same form again after it was sent starts afresh', () => {
+  sendByScript()
+  let field = document.querySelector('input')
+  if (field) field.value = ''
+  vi.advanceTimersByTime(2000)
+  expect(sendMessage).toHaveBeenLastCalledWith(finished)
+  type('a', 'y')
+  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'edit', filled: 1 }))
+})
+
+test('a form that goes after you do something else is not taken as sent', () => {
+  sendByScript()
+  touch()
+  document.body.replaceChildren()
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+})
+
+test('a key press is noticed without looking at which key', () => {
+  sendByScript()
+  let readKey = vi.fn()
+  let press = { isTrusted: true, composedPath: () => [document.body] }
+  for (let name of ['key', 'code', 'keyCode']) Object.defineProperty(press, name, { get: readKey })
+  listeners['keydown']?.(press as unknown as Event)
+  document.body.replaceChildren()
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+  expect(readKey).not.toHaveBeenCalled()
+})
+
+test('closing the thank-you message right away still counts', () => {
+  sendByScript()
+  document.body.replaceChildren('Thanks')
+  touch()
+  expect(sendMessage).toHaveBeenLastCalledWith(finished)
+})
+
+test('pressing the send button twice, or a fake press, changes nothing', () => {
+  let button = document.createElement('button')
+  document.querySelector('form')?.append(button)
+  sendByScript()
+  submit({ defaultPrevented: true, submitter: button })
+  vi.advanceTimersByTime(0)
+  touch(button)
+  touch(document.body, false)
+  document.body.replaceChildren('Thanks')
+  vi.advanceTimersByTime(2000)
+  expect(sendMessage).toHaveBeenLastCalledWith(finished)
+})
+
+test('when the page moves on by itself, the next page settles it', () => {
+  sendByScript()
+  leave()
+  expect(sendMessage.mock.calls.slice(-2)).toEqual([[submitted], [{ type: 'leave' }]])
+})
+
+test('when the page moves on after an error, nothing was sent', () => {
+  sendByScript()
+  let error = Object.assign(document.createElement('p'), { className: 'error' })
+  error.textContent = 'Required'
+  document.body.append(error)
+  leave()
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+  expect(sendMessage).toHaveBeenLastCalledWith({ type: 'leave' })
+})
+
+test('a submit is for the link the form was listed under, even if the address has changed', async () => {
+  type('a', 'x')
+  history.pushState(null, '', '/sending')
+  submit()
+  history.back()
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith(submitted)
+  })
+})
+
+function arrive() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  listeners['DOMContentLoaded']?.(new Event('DOMContentLoaded'))
+}
+
+/** jsdom has no record of how the page was loaded. */
+function stubLoad(prerendering = false) {
+  class Load {
+    type = 'navigate'
+    responseStatus = 200
+    redirectCount = 1
+  }
+  vi.stubGlobal('PerformanceNavigationTiming', Load)
+  vi.spyOn(performance, 'getEntriesByType').mockReturnValue([new Load() as unknown as PerformanceEntry])
+  Object.assign(document, { prerendering })
+}
+
+test('says how a page looks once it has had a moment to settle', () => {
+  stubLoad()
+  arrive()
+  expect(sendMessage).not.toHaveBeenCalled()
+  document.body.replaceChildren()
+  vi.runAllTimers()
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+    type: 'arrive',
+    url: location.href,
+    from: '',
+    isEnd: true,
+    hasForm: false,
+    canReopen: true,
+  })
+})
+
+test('typing before the page has settled tells how it looks first', () => {
+  stubLoad()
+  arrive()
+  type('a', 'x')
+  vi.runAllTimers()
+  let types = sendMessage.mock.calls.map(([message]) => (message as { type: string }).type)
+  expect(types).toEqual(['arrive', 'edit'])
+})
+
+test('says when you leave a page with a form, even one you typed nothing in', () => {
+  stubLoad()
+  arrive()
+  vi.runAllTimers()
+  leave()
+  expect(sendMessage).toHaveBeenLastCalledWith({ type: 'leave' })
+})
+
+test('says nothing about a page Chrome loads ahead of time', () => {
+  stubLoad(true)
+  arrive()
+  vi.runAllTimers()
+  expect(sendMessage).not.toHaveBeenCalled()
+})
+
+test('a form sent right after its page loaded is not settled by that same page', () => {
+  stubLoad()
+  arrive()
+  type('a', 'x')
+  submit()
+  vi.runAllTimers()
+  expect(sendMessage).toHaveBeenLastCalledWith(submitted)
+})
+
 test('reports a failure without what was typed', async () => {
   let error = new Error('no connection')
   let report = vi.spyOn(console, 'error').mockReturnValue()
@@ -79,4 +353,108 @@ test('reports a failure without what was typed', async () => {
     expect(report).toHaveBeenCalledWith(expect.any(String), error)
   })
   expect(JSON.stringify(report.mock.calls)).not.toContain('SECRET')
+})
+
+/** Fills in fields with no form around them, then clicks a button beside them. */
+function clickLoose(text = 'Send', isTrusted = true) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  let main = document.createElement('main')
+  main.append(...document.querySelectorAll('input'))
+  let button = Object.assign(document.createElement('button'), { textContent: text })
+  main.append(button, Object.assign(document.createElement('button'), { textContent: 'Submit' }))
+  document.body.replaceChildren(main)
+  type('a', 'x')
+  touch(button)
+  listeners['click']?.({ isTrusted, composedPath: () => [button] } as unknown as Event)
+  return main
+}
+
+test('fields with no form are finished once you send them and they go', () => {
+  let main = clickLoose()
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+  main.replaceChildren('Thanks')
+  vi.advanceTimersByTime(2000)
+  expect(sendMessage).toHaveBeenLastCalledWith(finished)
+})
+
+test('fields with no form are settled by the next page, if there is one', () => {
+  clickLoose()
+  leave()
+  expect(sendMessage.mock.calls.slice(-2)).toEqual([[submitted], [{ type: 'leave' }]])
+})
+
+test.each([
+  ['Close', true],
+  ['Send', false],
+])('fields that go after a click on "%s" (real: %s) are not taken as sent', (text, isTrusted) => {
+  clickLoose(text, isTrusted).replaceChildren()
+  vi.advanceTimersByTime(5000)
+  leave()
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('going to the next step finishes nothing, but the page it opens may', () => {
+  clickLoose('Next').replaceChildren('Step 2')
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+  leave()
+  expect(sendMessage).toHaveBeenCalledWith(submitted)
+})
+
+test('a last check with nothing to fill in is sent too, since it may end a longer form', async () => {
+  let form = document.createElement('form')
+  form.method = 'post'
+  form.append(Object.assign(document.createElement('button'), { textContent: 'Submit application' }))
+  document.body.replaceChildren(form)
+  navigate(form)
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith({ ...submitted, canReopen: false })
+  })
+})
+
+/** Presses a button in a form that its page handles itself, then shows something in its place. */
+function pressAndShow(text: string, ...next: (Node | string)[]) {
+  let form = document.querySelector('form')
+  let button = Object.assign(document.createElement('button'), { textContent: text })
+  form?.append(button)
+  touch(button)
+  listeners['click']?.({ isTrusted: true, composedPath: () => [button] } as unknown as Event)
+  submit({ defaultPrevented: true, submitter: button })
+  document.body.replaceChildren(...next)
+}
+
+function step(...names: string[]) {
+  let form = document.createElement('form')
+  for (let name of names) form.append(Object.assign(document.createElement('input'), { name }))
+  return form
+}
+
+test('a form with steps on one page is finished only after the last one', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  type('a', 'x')
+  type('b', 'x')
+  pressAndShow('Continue', step('c', 'd'))
+  vi.advanceTimersByTime(5000)
+  type('c', 'x')
+  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'edit', filled: 3 }))
+
+  let check = step()
+  check.append(Object.assign(document.createElement('button'), { textContent: 'Submit' }))
+  pressAndShow('Continue', check)
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+
+  pressAndShow('Submit application', 'Thanks')
+  vi.advanceTimersByTime(2000)
+  expect(sendMessage).toHaveBeenLastCalledWith(finished)
+})
+
+test('a "Continue" button never finishes a form by itself', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  type('a', 'x')
+  pressAndShow('Continue', 'A step it does not recognise')
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
 })

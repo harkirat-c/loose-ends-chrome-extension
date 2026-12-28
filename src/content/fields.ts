@@ -72,6 +72,11 @@ function isSearch(field: Field): boolean {
   )
 }
 
+/** What a field asks for, to tell it is the same one after a page draws it again. */
+export function describe(field: Field): string {
+  return [field.name, attribute(field, 'placeholder'), labelText(field)].join(' ').trim()
+}
+
 function labelText(field: Field): string {
   let ids = attribute(field, 'aria-labelledby').split(/\s+/).filter(Boolean)
   let root = field.getRootNode()

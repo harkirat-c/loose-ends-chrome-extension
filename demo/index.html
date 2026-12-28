@@ -14,6 +14,7 @@
       <strong>ordinary</strong> fields in <strong>trackable</strong> forms can be counted. Use
       made-up details.
     </p>
+    <p><a href="/steps/1.html">A form with four steps</a></p>
     <h2>Saved links</h2>
     <p>Pick an address to visit, then compare it with what Loose Ends would save.</p>
     <ul>
@@ -49,6 +50,60 @@
         <label>Reference number <input name="reference" value="R-100" readonly /></label>
         <button>Send application</button>
       </form>
+
+      <form method="post">
+        <h2>Different answers</h2>
+        <label>Name <input name="name" /></label>
+        <label>Email <input name="email" /></label>
+        <button>Send</button>
+        <button formaction="/check">Send, and get it back to fix</button>
+        <button formaction="/broken">Send, and break the server</button>
+        <button formaction="/problem">Send, and get a problem page</button>
+      </form>
+
+      <form id="scripted" method="post">
+        <h2>Sent with JavaScript</h2>
+        <label>Name <input name="name" /></label>
+        <label>Email <input name="email" /></label>
+        <button value="thanks">Send, and show thanks</button>
+        <button value="empty">Send, and empty the form</button>
+        <button value="slow">Send slowly, then fail</button>
+        <button value="refuse">Send, and get an error</button>
+        <button value="move">Send, and open the next page</button>
+        <button type="button" id="direct">Send with no submit event</button>
+      </form>
+
+      <section id="loose">
+        <h2>No form around it</h2>
+        <label>Name <input name="name" /></label>
+        <label>Email <input name="email" /></label>
+        <button value="thanks">Send, and show thanks</button>
+        <button value="empty">Send, and empty the fields</button>
+        <button value="refuse">Send, and get an error</button>
+        <button value="move">Send, and open the next page</button>
+        <button value="close">Close</button>
+      </section>
+
+      <section id="stepped">
+        <h2>Steps on one page</h2>
+        <form>
+          <label>Name <input name="name" /></label>
+          <label>Email <input name="email" /></label>
+          <button>Continue</button>
+        </form>
+        <form>
+          <label>Job title <input name="title" /></label>
+          <label>Employer <input name="employer" /></label>
+          <button type="button">Back</button>
+          <button>Continue</button>
+        </form>
+        <form>
+          <p>Your answers would be shown here.</p>
+          <button type="button">Back</button>
+          <button>Submit application</button>
+        </form>
+        <p>Thanks, your form was sent.</p>
+      </section>
 
       <form method="post">
         <h2>Sign up</h2>
