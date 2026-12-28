@@ -9,7 +9,7 @@ for (let label of document.querySelectorAll('label')) {
 }
 
 for (let heading of document.querySelectorAll<HTMLElement>('main h2')) {
-  let form = formFor(heading)
+  let form = heading.parentElement?.querySelector('form') ?? formFor(heading)
   if (form) heading.dataset['kind'] = formKind(form)
 }
 
@@ -79,4 +79,30 @@ loose?.addEventListener('click', (event) => {
   if (!(event.target instanceof HTMLButtonElement)) return
   let choice = event.target.value
   setTimeout(() => answers[choice]?.(loose), answerTime)
+})
+
+// Swaps each step for the next, the way many apps do. A step you go back to is drawn again.
+let stepped = document.querySelector<HTMLElement>('#stepped')
+let steps = [...(stepped?.children ?? [])].slice(1)
+let answered = steps.map((step) => step.cloneNode(true))
+let current = 0
+
+function showStep(next: number) {
+  answered[current] = steps[current]?.cloneNode(true) ?? document.createElement('p')
+  let shown = answered[next]?.cloneNode(true)
+  if (!stepped || !(shown instanceof Element)) return
+  steps[next] = shown
+  stepped.lastElementChild?.replaceWith(shown)
+  current = next
+}
+
+for (let step of steps.slice(1)) step.remove()
+stepped?.addEventListener('submit', (event) => {
+  event.preventDefault()
+  showStep(current + 1)
+})
+stepped?.addEventListener('click', (event) => {
+  if (event.target instanceof HTMLButtonElement && event.target.type === 'button') {
+    showStep(current - 1)
+  }
 })

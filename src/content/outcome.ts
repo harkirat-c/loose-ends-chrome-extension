@@ -1,5 +1,5 @@
 import { formKind, isStep, type FormKind } from './forms'
-import { formFor, partsOf, type Form } from './groups'
+import { controlsOf, formFor, partsOf, type Form } from './groups'
 
 type Load = Pick<PerformanceNavigationTiming, 'type' | 'responseStatus'>
 
@@ -12,6 +12,8 @@ let busyParts =
   '[aria-busy="true"], progress, [role="progressbar"], [class*="spinner" i], [class*="loading" i]'
 // Longer text is more likely a part of the page than a message.
 let maxError = 300
+let fillable = 'form, input, select, textarea'
+let buttons = 'button, input, [role="button"]'
 let errorWords = /\b(error|failed|failure|wrong|invalid|expired|denied|not found|try again)\b/i
 
 /** Whether this page could be the end of a submit: it loaded well, with no error or form to fill in. */
@@ -35,29 +37,44 @@ function hasTrackable(): boolean {
 }
 
 function hasStep(): boolean {
-  return formsAround('button, input, [role="button"]').some(isStep)
+  return formsOf(shownParts(buttons)).some(isStep)
 }
 
 /**
  * Remembers how the page looks as it sends a form itself. The function it gives back tells whether
  * that seems to have worked: the form has gone or been emptied, and nothing else needs doing.
+ *
+ * A last step with no form and no fields has only its button that could go.
  */
-export function watchLook(form: Form, countAnswers: () => number): () => boolean {
-  let parts = partsOf(form)
-  let before = new Set([...parts, ...shownForms().flatMap(partsOf)])
+export function watchLook(
+  form: Form,
+  countAnswers: () => number,
+  button: Element | null = null,
+): () => boolean {
+  let fields = partsOf(form)
+  let parts = fields.length > 0 || !button ? fields : [button]
+  let before = new Set(shownParts(`${fillable}, ${buttons}`))
+  // Some sites keep the form, and put their thank-you message inside it.
+  let canEmpty = form instanceof HTMLFormElement && controlsOf(form).length > 0
   let isShown = () => parts.some((part) => part.checkVisibility())
   // The last step of a form may hide the fields of the steps before it.
   let wasShown = isShown()
   let hadAnswers = countAnswers() > 0
   return () => {
-    // A step with no form and no fields has nothing that could go.
     let isGone = parts.length > 0 && !parts.some((part) => part.isConnected)
+    let isBare = canEmpty && controlsOf(form).length === 0
     let isHidden = wasShown && !isShown()
     let isEmptied = hadAnswers && countAnswers() === 0
-    if (!isGone && !isHidden && !isEmptied) return false
-    let added = shownForms().filter((other) => partsOf(other).some((part) => !before.has(part)))
-    return !hasError() && shown(busyParts).length === 0 && !added.some(isUnfinished)
+    if (!isGone && !isBare && !isHidden && !isEmptied) return false
+    return !hasError() && shown(busyParts).length === 0 && !hasNextStep(before)
   }
+}
+
+/** Whether there is something to go on with that wasn't there before. */
+function hasNextStep(before: Set<Element>): boolean {
+  let isNew = (part: Element) => !before.has(part)
+  let added = (selector: string) => formsOf(shownParts(selector).filter(isNew)).filter(isNew)
+  return added(fillable).some(isUnfinished) || added(buttons).some(isStep)
 }
 
 function isUnfinished(form: Form): boolean {
@@ -73,14 +90,15 @@ export function hasError(): boolean {
 
 /** A form that is still fading in counts as shown. */
 function shownForms(): Form[] {
-  return formsAround('form, input, select, textarea')
+  return formsOf(shownParts(fillable))
 }
 
-/** The forms that the shown parts of the page belong to. */
-function formsAround(selector: string): Form[] {
-  let parts = [...document.querySelectorAll(selector)]
-  let forms = parts.filter((part) => part.checkVisibility()).map(formFor)
-  return [...new Set(forms)].filter((form) => form !== null)
+function shownParts(selector: string): Element[] {
+  return [...document.querySelectorAll(selector)].filter((part) => part.checkVisibility())
+}
+
+function formsOf(parts: Element[]): Form[] {
+  return [...new Set(parts.map(formFor))].filter((form) => form !== null)
 }
 
 function shownTexts(selector: string): string[] {

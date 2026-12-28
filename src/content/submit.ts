@@ -1,5 +1,5 @@
 import { attribute } from './fields'
-import { buttonText, isButton, isSubmit, saysNext, saysSend } from './forms'
+import { buttonText, isSubmit, saysNext, saysSend } from './forms'
 
 /** Whether a submit only closes a dialog, which its Cancel button may do too. */
 export function closesDialog(form: HTMLFormElement, button: Element | null): boolean {
@@ -24,10 +24,9 @@ export function formOf(source: Element | null): HTMLFormElement | null {
   return null
 }
 
-/** The button in a click, if it seems to send its form, or go on, without giving a submit event. */
-export function sendButton(path: EventTarget[]): HTMLElement | undefined {
-  let button = path.find(isButton)
-  if (!button || (isSubmit(button) && formOf(button))) return undefined
+/** Whether a button seems to send its form, or go on, without giving a submit event. */
+export function sendsItself(button: HTMLElement): boolean {
+  if (isSubmit(button) && formOf(button)) return false
   let text = buttonText(button)
-  return saysSend(text) || saysNext(text) ? button : undefined
+  return saysSend(text) || saysNext(text)
 }

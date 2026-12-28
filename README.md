@@ -36,6 +36,8 @@ If the next page shows a form, it is either the next step or yours sent back to 
 
 Once you fill something in on the next step, the item's link and title move there, and it counts the fields from every step. Going back to an earlier step moves it back. If the page came straight from a posted form, with no redirect, it may not open again, so the item keeps its old link.
 
+Many sites swap one step for the next without loading a page. If you pressed a button in a step and it then goes, what takes its place counts as the same form, and `src/content/tracker.ts` adds the answers together. Going back to a step doesn't count its answers twice. A button such as "Continue" never finishes a form on its own page, only one such as "Submit" does.
+
 Many sites send a form with their own JavaScript instead, so no new page loads. It may start with a submit, or only with a click on a button that says something like "Send". `src/content/watch.ts` then checks the form every second for up to a minute. The form is marked done once it has gone or been emptied, with no error, spinner or new form in its place. If you click or type something else first, it stops watching, because closing a dialog would look the same. If the page moves on by itself, the next page settles it as above.
 
 `src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
@@ -98,7 +100,9 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 - A step with fewer than two fields is recognised by English button words such as "Continue" or "Submit". In other languages it is taken as the end, and the form is marked done too early. Undo brings it back.
 - A thank-you page with its own "Send" or "Submit" button, such as one asking for feedback, keeps the form listed.
 - A page with loose fields and such a button may be listed even if it isn't a form, such as a settings page. You can dismiss it or mute the site.
-- If a form with no `<form>` swaps its fields for the next step's, only the new ones are counted. It leaves the list until you fill in two of them.
+- Steps that change without a click on a real button, such as a link or pressing Enter with no submit, aren't added together. The form may leave the list until you fill in two more fields.
+- A form that a site sends itself from a "Continue" button stays listed if no new page loads.
+- If you go back a step and pick a different radio button, that question may be counted twice.
 - All loose fields in one part of a page count as one form, so a login or payment among them means none are tracked.
 - A form your browser sends stays listed if its answer opens in a new tab, takes over a minute, shows any other form to fill in, or is closed within a second.
 - Problem pages are recognised by their status, their error styling, or English words in the title or main heading. One with none of these is taken as success. Undo brings the form back.

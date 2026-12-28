@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { canReopen, closesDialog, formOf, sendButton } from './submit'
+import { canReopen, closesDialog, formOf, sendsItself } from './submit'
+import { isButton } from './forms'
 
 function show(html: string) {
   let page = new DOMParser().parseFromString(html, 'text/html')
@@ -58,6 +59,6 @@ test.each([
 ])('a click on %s sends its form: %s', (_, html, expected) => {
   show(html)
   let path = [document.querySelector('b'), document.querySelector('b')?.parentElement, document]
-  let sent = sendButton(path.filter((node) => node instanceof Node))
-  expect(sent !== undefined).toBe(expected)
+  let button = path.find(isButton)
+  expect(button !== undefined && sendsItself(button)).toBe(expected)
 })

@@ -238,3 +238,41 @@ test('a step with no form and no fields never looks sent by itself', () => {
   show('Thanks', main)
   expect(looksSent()).toBe(false)
 })
+
+test.each([
+  ['a last check of your answers', `<form>${answers}<button>Submit application</button></form>`],
+  ['one more question', '<form><input name="c"><button>Next</button></form>'],
+  ['a last check with no form', '<main><button>Submit</button></main>'],
+])('a form that gives way to %s does not look sent', (_, html) => {
+  let { looksSent } = sendForm()
+  show(html)
+  expect(looksSent()).toBe(false)
+})
+
+test('fields with no form that give way to a last check do not look sent', () => {
+  let { main, looksSent } = sendLoose()
+  show('<p>Jane</p><button>Submit</button>', main)
+  expect(looksSent()).toBe(false)
+})
+
+test('a form whose steps were all there from the start does not look sent at the first', () => {
+  let { form, looksSent } = sendForm('<div hidden><form><button>Submit</button></form></div>')
+  form.hidden = true
+  document.querySelector('div')?.removeAttribute('hidden')
+  expect(looksSent()).toBe(false)
+})
+
+test('a form that stays but holds nothing any more looks sent', () => {
+  let { form, looksSent } = sendForm()
+  show('<p>Thanks</p>', form)
+  expect(looksSent()).toBe(true)
+})
+
+test('a last check with no form looks sent once its button goes', () => {
+  show('<main><p>Jane</p><button>Submit</button><a href="/">Home</a></main>')
+  let main = document.querySelector('main') ?? document.body
+  let looksSent = watchLook(main, () => 0, document.querySelector('button'))
+  expect(looksSent()).toBe(false)
+  show('<p>Thanks</p><a href="/">Home</a>', main)
+  expect(looksSent()).toBe(true)
+})

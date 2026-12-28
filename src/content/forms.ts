@@ -76,6 +76,11 @@ export function saysNext(text: string): boolean {
   return stepWords.test(toWords([text]))
 }
 
+/** Whether a button gives up on a form, so what comes after isn't part of it. */
+export function saysClose(text: string): boolean {
+  return /\b(cancel|close|discard)\b/.test(toWords([text]))
+}
+
 /** Whether a button sends its form off, rather than keeping it or going to the next step. */
 export function saysSend(text: string): boolean {
   let words = toWords([text])

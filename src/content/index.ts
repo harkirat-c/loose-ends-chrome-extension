@@ -6,18 +6,24 @@ import type {
   SubmitMessage,
 } from '../shared/messages'
 import { isField } from './fields'
-import { buttonText, saysNext } from './forms'
+import { buttonText, isButton, saysClose, saysNext } from './forms'
 import { formFor, type Form } from './groups'
 import { cameFrom, hasError, hasForm, isOnlyStep, looksFinished, watchLook } from './outcome'
-import { canReopen, closesDialog, formOf, sendButton } from './submit'
+import { canReopen, closesDialog, formOf, sendsItself } from './submit'
 import { createTracker, shouldSend, type Progress } from './tracker'
 import { watch } from './watch'
 
-let { edited, isListed, countAnswers } = createTracker()
+let { edited, passed, finished, isListed, countAnswers } = createTracker()
 let last: Progress | undefined
 
 /** A form that was sent, but may never lead to a next page that shows whether it worked. */
-type Sending = { url: string; button: Element | null; looksSent: () => boolean; stop: () => void }
+type Sending = {
+  form: Form
+  url: string
+  button: HTMLElement | null
+  looksSent: () => boolean
+  stop: () => void
+}
 let sending: Sending | undefined
 
 // Long enough for most pages to show their message or next form.
@@ -62,13 +68,12 @@ function onSubmit(event: SubmitEvent) {
 
 /** Many sites send a form when you click a button, with no submit event or even no `<form>`. */
 function onClick(event: Event) {
-  let button = sendButton(event.composedPath())
-  if (!event.isTrusted || !button) return
-  let form = formFor(button)
-  if (!form || !mayBeListed(form)) return
-  // Going to the next step finishes nothing, unless it opens a page that shows otherwise.
-  if (saysNext(buttonText(button))) startWatching(form, button, () => false)
-  else startWatching(form, button)
+  let button = event.composedPath().find(isButton)
+  let form = button && formFor(button)
+  if (!event.isTrusted || !button || !form) return
+  if (sendsItself(button) && mayBeListed(form)) startWatching(form, button)
+  // Whatever the button says, what takes the form's place next may be another step of it.
+  else if (!saysClose(buttonText(button))) passed(form)
 }
 
 /** A step may be too short to be tracked. Only the service worker knows if it is part of a form. */
@@ -76,16 +81,16 @@ function mayBeListed(form: Form): boolean {
   return isListed(form) || isOnlyStep(form)
 }
 
-function startWatching(
-  form: Form,
-  button: Element | null,
-  looksSent = watchLook(form, () => countAnswers(form)),
-) {
+function startWatching(form: Form, button: HTMLElement | null) {
   sending?.stop()
+  passed(form)
   // Worked out now, because the page may clear the form or change its address next.
   let url = last?.url ?? location.href
+  let looksSent = watchLook(form, () => countAnswers(form), last ? button : null)
+  // Going to the next step finishes nothing, unless it opens a page that shows otherwise.
+  if (button && saysNext(buttonText(button))) looksSent = () => false
   settle()
-  sending = { url, button, looksSent, stop: watch(looksSent, onSent) }
+  sending = { form, url, button, looksSent, stop: watch(looksSent, onSent) }
 }
 
 /** Chrome is about to load a form's answer here, even if the page sent it with `form.submit()`. */
@@ -107,6 +112,7 @@ function onNavigate(event: NavigateEvent) {
 function onSent() {
   if (!sending) return
   send({ type: 'finish', url: sending.url })
+  finished(sending.form)
   stopWatching()
   // The next edit starts a new form, even if as many fields are filled.
   last = undefined

@@ -1,78 +1,159 @@
-import { fieldKind, type Field } from './fields'
+import { cleanUrl } from '../shared/url'
+import { describe, fieldKind, type Field } from './fields'
 import { formKind, type FormKind } from './forms'
 import { formFor, partsOf, type Form } from './groups'
 
 export type Progress = { url: string; filled: number; at: number }
 
 let sensitiveForms = new Set<FormKind>(['login', 'payment', 'code'])
+// Too little to track by themselves, but not if they follow a step that was.
+let smallSteps = new Set<FormKind>(['short', 'widget'])
 
 // Often enough to keep "how long ago" right, without a message for every key press.
 let resendAfter = 30_000
 
+/** The fields you filled in, each with the words that describe it on the page. */
+type Answers = Map<Field, string>
+
 /** Remembers which fields the user edits on this page. */
 export function createTracker() {
-  let started = new Map<Form, Set<Field>>()
+  let started = new Map<Form, Answers>()
   // Once sensitive, always sensitive: "Show password" turns a password into an ordinary text box.
   let skipped = new WeakSet<Element>()
   let uncounted = new WeakSet<Field>()
+  // Many sites swap one step of a form for the next without loading a page.
+  let left: Form | undefined
+  let earlier = new WeakSet<Field>()
+  let page = cleanUrl(location.href)
 
   /** Notes an edit. Gives back how many fields are filled, or undefined if it isn't tracked. */
   function edited(field: Field): number | undefined {
+    checkPage()
     let form = formFor(field)
     if (!form || skipped.has(form) || skipped.has(field) || uncounted.has(field)) return undefined
-    let fields = started.get(form) ?? new Set()
+    earlier.delete(field)
 
-    if (!fields.has(field)) {
+    if (!started.get(form)?.has(field)) {
       let kind = formKind(form)
       if (sensitiveForms.has(kind) || isSkipped(form)) {
         for (let part of partsOf(form)) skipped.add(part)
-        return started.delete(form) ? mostFilled(started) : undefined
+        if (countAnswers(form) === 0) return undefined
+        started.delete(form)
+        return mostFilled()
       }
-      if (kind !== 'trackable') return undefined
+      if (kind !== 'trackable' && !(smallSteps.has(kind) && isUnderWay(form))) return undefined
       if (fieldKind(field) !== 'ordinary') {
         uncounted.add(field)
         return undefined
       }
-      started.set(form, fields.add(field))
+      addAnswer(form, field)
     }
-    return mostFilled(started)
+    return mostFilled()
+  }
+
+  function addAnswer(form: Form, field: Field) {
+    if (isNextStep(form)) carryOver(form)
+    let answers = started.get(form) ?? new Map<Field, string>()
+    let words = describe(field)
+    // Going back to a step may draw it again, with new fields for the same answers.
+    for (let [other, otherWords] of answers) {
+      if (!other.isConnected && words !== '' && otherWords === words) answers.delete(other)
+    }
+    started.set(form, answers.set(field, words))
+  }
+
+  /** Notes that a button in a form was pressed, so what takes its place may be another step of it. */
+  function passed(form: Form) {
+    checkPage()
+    if (started.has(form)) left = form
+  }
+
+  /** Forgets a form that was sent, so that the next one starts afresh. */
+  function finished(form: Form) {
+    started.delete(form)
+    if (left) started.delete(left)
+    left = undefined
   }
 
   /** Whether a form is surely the one its page is listed for, since a page is listed only once. */
   function isListed(form: Form): boolean {
+    checkPage()
     if (isSkipped(form)) return false
+    let kind = formKind(form)
+    if (isNextStep(form) && (kind === 'trackable' || smallSteps.has(kind))) carryOver(form)
     // The part of the page around loose fields may by now show others.
-    if (!(form instanceof HTMLFormElement) && countAnswers(form) === 0) return false
+    if (!(form instanceof HTMLFormElement) && countAll(form) === 0) return false
     // It may hold answers from an earlier visit, which the browser put back.
-    if (!started.has(form) && formKind(form) !== 'trackable') return false
-    let others = new Map([...started].filter(([other]) => other !== form))
-    return others.size === 0 || countAnswers(form) > mostFilled(others)
+    if (!started.has(form) && kind !== 'trackable') return false
+    let isOnly = [...started.keys()].every((other) => other === form)
+    return isOnly || countAll(form) > mostFilled(form)
   }
 
-  /** Counts the answers in one form that the user typed on this page. */
+  /** Whether a form took the place of the one whose button was pressed last. */
+  function isNextStep(form: Form): boolean {
+    if (!left) return false
+    let answers = [...(started.get(left)?.keys() ?? [])]
+    if (left === form) return !isReal(form) && answers.some((field) => !field.isConnected)
+    let parts = isReal(left) ? [left] : answers
+    return !parts.some((part) => part.isConnected && part.checkVisibility())
+  }
+
+  function isUnderWay(form: Form): boolean {
+    return countAll(form) > 0 || isNextStep(form)
+  }
+
+  function carryOver(form: Form) {
+    if (!left) return
+    let answers = started.get(form) ?? new Map<Field, string>()
+    for (let [field, words] of started.get(left) ?? []) {
+      if (left === form && field.isConnected) continue
+      earlier.add(field)
+      answers.set(field, words)
+    }
+    started.delete(left)
+    started.set(form, answers)
+    left = undefined
+  }
+
+  /** An app may show another page without loading one, and then nothing carries over. */
+  function checkPage() {
+    let now = cleanUrl(location.href)
+    if (now === page) return
+    page = now
+    left = undefined
+    earlier = new WeakSet()
+  }
+
+  /** A page is one entry, so it reports the form that is furthest along. */
+  function mostFilled(except?: Form): number {
+    let forms = [...started.keys()].filter((form) => form.isConnected && form !== except)
+    return Math.max(0, ...forms.map(countAll))
+  }
+
+  /** Counts the answers in one form that the user typed on this page, on every step. */
+  function countAll(form: Form): number {
+    // A `<form>` keeps the fields its steps take away. Loose ones may have been a different form.
+    return countFilled(form, (field) => isReal(form) || field.isConnected || earlier.has(field))
+  }
+
+  /** Counts the answers on the step that is shown now. */
   function countAnswers(form: Form): number {
-    return countFilled(form, started.get(form))
+    return countFilled(form, (field) => !earlier.has(field) && (isReal(form) || field.isConnected))
+  }
+
+  function countFilled(form: Form, counts: (field: Field) => boolean): number {
+    return [...(started.get(form)?.keys() ?? [])].filter(counts).filter(isFilled).length
   }
 
   function isSkipped(form: Form): boolean {
     return partsOf(form).some((part) => skipped.has(part))
   }
 
-  return { edited, isListed, countAnswers }
+  return { edited, passed, finished, isListed, countAnswers }
 }
 
-/** A page is one entry, so it reports the form that is furthest along. */
-function mostFilled(started: Map<Form, Set<Field>>): number {
-  let counts = [...started]
-    .filter(([form]) => form.isConnected)
-    .map(([form, fields]) => countFilled(form, fields))
-  return Math.max(0, ...counts)
-}
-
-function countFilled(form: Form, fields = new Set<Field>()): number {
-  // A form keeps the fields its steps take away. Loose ones may have been a different form.
-  let kept = [...fields].filter((field) => form instanceof HTMLFormElement || field.isConnected)
-  return kept.filter(isFilled).length
+function isReal(form: Form): boolean {
+  return form instanceof HTMLFormElement
 }
 
 /** The only place a value is looked at, and only to see whether there is one. */

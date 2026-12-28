@@ -413,3 +413,48 @@ test('a last check with nothing to fill in is sent too, since it may end a longe
     expect(sendMessage).toHaveBeenLastCalledWith({ ...submitted, canReopen: false })
   })
 })
+
+/** Presses a button in a form that its page handles itself, then shows something in its place. */
+function pressAndShow(text: string, ...next: (Node | string)[]) {
+  let form = document.querySelector('form')
+  let button = Object.assign(document.createElement('button'), { textContent: text })
+  form?.append(button)
+  touch(button)
+  listeners['click']?.({ isTrusted: true, composedPath: () => [button] } as unknown as Event)
+  submit({ defaultPrevented: true, submitter: button })
+  document.body.replaceChildren(...next)
+}
+
+function step(...names: string[]) {
+  let form = document.createElement('form')
+  for (let name of names) form.append(Object.assign(document.createElement('input'), { name }))
+  return form
+}
+
+test('a form with steps on one page is finished only after the last one', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  type('a', 'x')
+  type('b', 'x')
+  pressAndShow('Continue', step('c', 'd'))
+  vi.advanceTimersByTime(5000)
+  type('c', 'x')
+  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'edit', filled: 3 }))
+
+  let check = step()
+  check.append(Object.assign(document.createElement('button'), { textContent: 'Submit' }))
+  pressAndShow('Continue', check)
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+
+  pressAndShow('Submit application', 'Thanks')
+  vi.advanceTimersByTime(2000)
+  expect(sendMessage).toHaveBeenLastCalledWith(finished)
+})
+
+test('a "Continue" button never finishes a form by itself', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  type('a', 'x')
+  pressAndShow('Continue', 'A step it does not recognise')
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalledWith(finished)
+})

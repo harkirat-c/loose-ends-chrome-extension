@@ -1,6 +1,16 @@
-import { expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { isField, type Field } from './fields'
 import { createTracker, shouldSend } from './tracker'
+
+beforeEach(() => {
+  // jsdom has no layout, so a hidden form is one with the `hidden` attribute.
+  Object.assign(Element.prototype, {
+    checkVisibility(this: Element) {
+      return this.isConnected && !this.closest('[hidden]')
+    },
+  })
+  history.replaceState(null, '', '/apply')
+})
 
 function show(html: string, parent: Element = document.body) {
   let page = new DOMParser().parseFromString(html, 'text/html')
@@ -225,4 +235,122 @@ test('does not count the password in a sign-up with no form', () => {
   let { edited } = createTracker()
   expect(edited(type('p'))).toBeUndefined()
   expect(edited(type('a'))).toBe(1)
+})
+
+/** Fills in a first step with two answers and presses a button in it. */
+function passFirstStep(html = contact) {
+  show(html)
+  let tracker = createTracker()
+  tracker.edited(type('a'))
+  tracker.edited(type('b'))
+  tracker.passed(document.querySelector<HTMLElement>('form, main') ?? document.body)
+  return tracker
+}
+
+let secondStep = '<form><input name="x"><input name="y"><button>Send</button></form>'
+
+test('a next step that takes the place of the last one adds to its answers', () => {
+  let { edited, isListed } = passFirstStep()
+  show(secondStep)
+  expect(edited(type('x'))).toBe(3)
+  expect(edited(type('y'))).toBe(4)
+  expect(edited(type('y', ''))).toBe(3)
+  expect(isListed(findForm())).toBe(true)
+})
+
+test('steps with no form around them add up too', () => {
+  let { edited, passed, isListed } = passFirstStep(loose)
+  let main = document.querySelector('main') ?? document.body
+  show('<input name="x"><input name="y"><button>Next</button>', main)
+  expect(edited(type('x'))).toBe(3)
+  passed(main)
+  show('<p>Check your answers</p><button>Submit</button>', main)
+  expect(isListed(main)).toBe(true)
+})
+
+test('a step that hides the last one adds to its answers', () => {
+  let { edited } = passFirstStep(contact + `<div hidden>${secondStep}</div>`)
+  findForm(0).hidden = true
+  document.querySelector('div')?.removeAttribute('hidden')
+  expect(edited(type('x'))).toBe(3)
+})
+
+test.each([
+  ['one question', '<form><input name="x"><button>Continue</button></form>'],
+  ['a button it does not know', '<main><input name="x"><input name="y"><button>Weiter</button></main>'],
+])('a next step with %s still counts', (_, html) => {
+  let { edited } = passFirstStep()
+  show(html)
+  expect(edited(type('x'))).toBe(3)
+  expect(edited(type('x', ''))).toBe(2)
+})
+
+test('going back to a step that is drawn again does not count its answers twice', () => {
+  let { edited, passed } = passFirstStep()
+  show(secondStep)
+  edited(type('x'))
+  passed(findForm())
+  show(contact)
+  expect(edited(type('a'))).toBe(3)
+  expect(edited(type('a', ''))).toBe(2)
+})
+
+test('steps that ask different things under one name are all counted', () => {
+  let question = (text: string) => `<form><label>${text} <input name="answer"></label><input name="n"></form>`
+  show(question('Your town'))
+  let { edited, passed } = createTracker()
+  edited(type('answer'))
+  passed(findForm())
+  show(question('Your job'))
+  expect(edited(type('answer'))).toBe(2)
+})
+
+test('a step you have not touched may still be the last one', () => {
+  let { isListed } = passFirstStep()
+  show(secondStep)
+  expect(isListed(findForm())).toBe(true)
+})
+
+test('a login or payment that follows is skipped, and what came before is kept', () => {
+  for (let html of [contact, loose]) {
+    let { edited, isListed } = passFirstStep(html)
+    let page = document.querySelector('main') ?? document.body
+    show('<input name="cardNumber"><button>Next</button>', page)
+    expect(edited(type('cardNumber'))).toBeUndefined()
+    expect(isListed(page)).toBe(false)
+  }
+})
+
+test.each([
+  ['no button was pressed', () => undefined],
+  ['the address changed', () => { history.pushState(null, '', '/other') }],
+])('another form does not take over the answers if %s', (why, change) => {
+  let { edited, passed } = createTracker()
+  show(contact)
+  edited(type('a'))
+  edited(type('b'))
+  if (why.startsWith('the address')) passed(findForm())
+  change()
+  show(secondStep)
+  expect(edited(type('x'))).toBe(1)
+})
+
+test('an address that differs only in what is never saved is still the same page', () => {
+  let { edited } = passFirstStep()
+  history.pushState(null, '', '/apply?sent=yes#top')
+  show(secondStep)
+  expect(edited(type('x'))).toBe(3)
+})
+
+test('a new form after one that was sent starts afresh', () => {
+  let { edited, finished } = passFirstStep()
+  finished(findForm())
+  show(contact)
+  expect(edited(type('a'))).toBe(1)
+})
+
+test('a form still on the page keeps its answers to itself', () => {
+  let { edited, isListed } = passFirstStep(contact + secondStep)
+  expect(edited(type('x'))).toBe(2)
+  expect(isListed(findForm(1))).toBe(false)
 })
