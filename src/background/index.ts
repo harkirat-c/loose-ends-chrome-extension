@@ -1,4 +1,5 @@
 import {
+  readArrival,
   readCommand,
   readEdit,
   readLeave,
@@ -7,6 +8,7 @@ import {
   type Sender,
 } from '../shared/messages'
 import {
+  applyArrival,
   applyEdit,
   applyLeave,
   applyRemoval,
@@ -62,6 +64,8 @@ function toChange(message: unknown, sender: Sender) {
   if (edit) return (saved: Saved) => applyEdit(saved, edit)
   let submit = readSubmit(message, sender, now)
   if (submit) return (saved: Saved) => applySubmit(saved, submit)
+  let arrival = readArrival(message, sender, now)
+  if (arrival) return (saved: Saved) => applyArrival(saved, arrival)
   let tab = readLeave(message, sender)
   if (tab !== undefined) return (saved: Saved) => applyLeave(saved, tab)
   return undefined

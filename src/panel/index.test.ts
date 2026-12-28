@@ -380,3 +380,27 @@ test('says when unmuting fails, and keeps the site listed', async () => {
   })
   expect(row?.isConnected).toBe(true)
 })
+
+test('a form that gets done by being submitted ties its own knot before it goes', async () => {
+  let ended: (value?: unknown) => void = () => undefined
+  motions = [{ finished: new Promise((resolve) => (ended = resolve)) }]
+  let other = { ...form, url: 'https://b.example/' }
+  get.mockResolvedValue({ entries: [form, other] })
+  await import('./index')
+  await waitForHeading('2 forms left hanging')
+  let row = document.querySelector('li')
+  get.mockResolvedValue({ entries: [{ ...form, removed: { as: 'done', at: Date.now() } }, other] })
+  storageChanged()
+  await vi.waitFor(() => {
+    expect(row?.className).toBe('done')
+  })
+  expect(document.querySelectorAll('li.done')).toHaveLength(1)
+  storageChanged()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(row?.isConnected).toBe(true)
+
+  ended()
+  await waitForHeading('1 form left hanging')
+  expect(row?.isConnected).toBe(false)
+  expect(sendMessage).not.toHaveBeenCalled()
+})

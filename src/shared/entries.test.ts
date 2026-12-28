@@ -5,6 +5,7 @@ import {
   isEntries,
   leaveAllTabs,
   leaveTab,
+  recordArrival,
   recordEdit,
   recordSubmit,
   removeEntries,
@@ -208,4 +209,36 @@ test.each([
   [{ tab: 1.5, at: 5000 }, false],
 ])('%j saved as the submit: %s', (value, expected) => {
   expect(isEntries([{ ...entry(), submitted: value }])).toBe(expected)
+})
+
+let sent = [entry({ tabs: [], submitted }), entry({ url: other })]
+let arrival = { tab: 1, from: 'https://example.com', isEnd: true, at: 6000 }
+
+test('a submitted form is done once the next page looks finished', () => {
+  expect(recordArrival(sent, arrival)).toEqual([
+    entry({ tabs: [], removed: { as: 'done', at: 6000 } }),
+    entry({ url: other }),
+  ])
+})
+
+test.each([
+  ['the next page does not look finished', { isEnd: false }],
+  ['the next page was reached from another site', { from: 'https://a.example' }],
+  ['the next page was reached from nowhere, as when you type an address', { from: '' }],
+  ['the next page came more than a minute later', { at: submitted.at + 60_001 }],
+])('a submitted form stays listed, and stops waiting, if %s', (_, change) => {
+  let entries = recordArrival(sent, { ...arrival, ...change })
+  expect(entries).toEqual([entry({ tabs: [] }), entry({ url: other })])
+  // The page after that says nothing about the submit.
+  expect(recordArrival(entries, arrival)).toBe(entries)
+})
+
+test('a page in another tab says nothing about a submit', () => {
+  expect(recordArrival(sent, { ...arrival, tab: 2 })).toBe(sent)
+})
+
+test('a form dismissed while it was waiting stays dismissed', () => {
+  let removed = { as: 'dismissed', at: 5500 } as const
+  let entries = recordArrival([entry({ submitted, removed })], arrival)
+  expect(entries).toEqual([entry({ removed })])
 })

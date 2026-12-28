@@ -1,4 +1,4 @@
-import type { Ending } from '../shared/entries'
+import type { Ending, Entries } from '../shared/entries'
 import type { Command } from '../shared/messages'
 import { DamagedListError, readSaved, readSaveFailed } from '../shared/storage'
 import { siteOf } from '../shared/url'
@@ -64,6 +64,9 @@ async function load() {
     let [{ entries, muted }, didSaveFail] = await Promise.all([readSaved(), readSaveFailed()])
     // A newer load has started, and this one may hold an older list.
     if (thisLoad !== lastLoad) return
+    motion = Promise.all([motion, playNewEndings(entries)])
+    await motion
+    if (thisLoad !== lastLoad) return
     let notices = [...(didSaveFail ? [saveFailed] : []), ...(failure ? [failure] : [])]
     let now = Date.now()
     let list = render(toItems(entries, now), toUndo(entries, now), muted, actions)
@@ -74,6 +77,18 @@ async function load() {
     let isDamaged = error instanceof DamagedListError
     show(renderProblem(isDamaged ? damaged : unavailable, isDamaged ? startAgain : retry))
   }
+}
+
+/** Shows forms leaving that were not taken off here, such as one that was done by submitting it. */
+function playNewEndings(entries: Entries): Promise<unknown> {
+  // A row with a class has had its ending already.
+  let rows = [...document.querySelectorAll<HTMLElement>('main > ul > li:not([class])')]
+  return Promise.all(
+    rows.flatMap((row) => {
+      let ending = entries.find(({ url }) => url === row.dataset.key)?.removed?.as
+      return ending ? [playEnding(row, ending)] : []
+    }),
+  )
 }
 
 function show(contents: Element[]) {

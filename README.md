@@ -2,7 +2,7 @@
 
 A Chrome extension for forms you started but never finished.
 
-**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. You can mark a form done, dismiss it or mute its site, and undo that. Muted sites are listed so you can unmute them.
+**Status: in progress.** It notices forms you start, lists them in the side panel and takes you back to them. It marks a form done when your browser sends it and the next page looks fine. You can mark a form done, dismiss it or mute its site, and undo that. Muted sites are listed so you can unmute them.
 
 ## Setup
 Needs Node 24 or newer and Chrome 140 or newer.
@@ -27,6 +27,8 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 `src/content/tracker.ts` counts the fields you filled in. It looks at a value only to see whether it is empty, and it ignores typing faked by scripts. If a tracked form turns out to be a login, payment or code form, it is forgotten.
 
 When a form is submitted, `src/content/submit.ts` checks that its answer will load in the same tab. If so, the form is marked as submitted, but it stays on the list, because the submit may still fail.
+
+The next page in that tab settles it. A second after any page loads, `src/content/outcome.ts` tells the service worker which site led to it and whether it looks like the end: it loaded without an error and shows no other form to fill in. If the form's own site led there within a minute, the form is marked done, and you can undo that. If anything is unclear, the form stays listed.
 
 `src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
 
@@ -59,6 +61,8 @@ Muted sites are saved by name, so they can be skipped. The content script still 
 
 A form you mark done, dismiss or mute can be brought back for ten minutes. After that it is deleted the next time you edit a form, close a tab, take off another form or start Chrome.
 
+Every page also tells the service worker that it has loaded, so a submit can be settled. That message holds only the site before it and whether the page looks finished, and it isn't saved.
+
 It never saves or logs what you type, and it makes no network requests. Chrome cannot enable it in incognito.
 
 | Permission | Why |
@@ -71,7 +75,9 @@ It never saves or logs what you type, and it makes no network requests. Chrome c
 The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) under the SIL Open Font License. It is bundled in `public/fonts`, so nothing loads from the web.
 
 ## Known limits
-- Submitting a form isn't noticed yet, so a finished form stays listed until you mark it done.
+- Forms that a site sends with its own JavaScript aren't noticed yet, so they stay listed until you mark them done.
+- A sent form also stays listed if its answer opens in a new tab, takes over a minute, shows any other form to fill in, or is closed within a second.
+- If a site reports a problem on an ordinary page with no form, the form is marked done by mistake. Undo brings it back.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
 - If you leave a form and come back, only the fields you edit after coming back are counted.
 - Only forms built with a `<form>` element are tracked, and not those inside iframes.

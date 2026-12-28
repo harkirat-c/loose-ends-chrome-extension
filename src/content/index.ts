@@ -1,15 +1,23 @@
-import type { EditMessage, LeaveMessage, SubmitMessage } from '../shared/messages'
+import type { ArriveMessage, EditMessage, LeaveMessage, SubmitMessage } from '../shared/messages'
 import { isField } from './fields'
+import { cameFrom, looksFinished } from './outcome'
 import { opensHere } from './submit'
 import { createTracker, shouldSend, type Progress } from './tracker'
 
 let { edited, isListed } = createTracker()
 let last: Progress | undefined
 
+// Long enough for most pages to show their message or next form.
+let settleTime = 1000
+let settling: ReturnType<typeof setTimeout> | undefined
+
 // Listening on the window first means a page can't stop the event before it gets here.
 addEventListener('input', onInput, { capture: true, passive: true })
 addEventListener('submit', onSubmit, { capture: true })
 addEventListener('pagehide', onLeave)
+addEventListener('DOMContentLoaded', () => {
+  settling = setTimeout(onArrive, settleTime)
+})
 
 function onInput(event: Event) {
   // Shadow DOM hides the real field from `event.target`.
@@ -33,7 +41,10 @@ function onSubmit(event: SubmitEvent) {
   let url = last?.url ?? location.href
   // By then the page has had its turn, and may have stopped the submit to handle it itself.
   setTimeout(() => {
-    if (!event.defaultPrevented) send({ type: 'submit', url })
+    if (event.defaultPrevented) return
+    // A quick submit is for the next page to settle, not this one.
+    clearTimeout(settling)
+    send({ type: 'submit', url })
   })
 }
 
@@ -44,7 +55,16 @@ function onLeave() {
   send({ type: 'leave' })
 }
 
-function send(message: EditMessage | SubmitMessage | LeaveMessage) {
+/** Any page may be the answer to a submit. Only the service worker knows if one was waiting. */
+function onArrive() {
+  // Chrome may load a link ahead of time, while you are still on the page before it.
+  if ('prerendering' in document && document.prerendering) return
+  let [load] = performance.getEntriesByType('navigation')
+  if (!(load instanceof PerformanceNavigationTiming)) return
+  send({ type: 'arrive', from: cameFrom(), isEnd: looksFinished(load) })
+}
+
+function send(message: EditMessage | SubmitMessage | LeaveMessage | ArriveMessage) {
   chrome.runtime.sendMessage(message).catch((error: unknown) => {
     console.error('Loose Ends could not update the list', error)
   })

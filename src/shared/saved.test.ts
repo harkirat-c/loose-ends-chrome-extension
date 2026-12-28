@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Entry } from './entries'
 import {
+  applyArrival,
   applyEdit,
   applyRemoval,
   applySubmit,
@@ -48,6 +49,13 @@ test('a submit is noted on its form, and muted sites stay as they were', () => {
   let after = applySubmit(saved, { url: club.url, ...submitted })
   expect(after.entries).toEqual([jobs, { ...club, submitted }, moreJobs])
   expect(after.muted).toBe(saved.muted)
+})
+
+test('a form that was done by submitting it can be brought back', () => {
+  let sent = applySubmit(saved, { url: club.url, tab: 1, at: 9 })
+  let done = applyArrival(sent, { tab: 1, from: 'https://club.example', isEnd: true, at: 10 })
+  expect(done.entries[1]).toEqual({ ...club, removed: { as: 'done', at: 10 } })
+  expect(applyUndo(done)).toEqual(saved)
 })
 
 test('undoing a mute brings back all its forms and unmutes only that site', () => {

@@ -208,6 +208,27 @@ test('a submitted form is kept, and marked as waiting for an answer', async () =
   })
 })
 
+test('a submitted form is done once the page after it looks finished', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1000)
+  await import('./index')
+  send(message, sender)
+  send({ type: 'submit', url: message.url }, sender)
+  send({ type: 'leave' }, sender)
+  send({ type: 'arrive', from: 'https://example.com', isEnd: true }, sender)
+  await vi.waitFor(() => {
+    expect(saved.entries).toEqual([expect.objectContaining({ removed: { as: 'done', at: 1000 } })])
+  })
+})
+
+test('an ordinary page load saves nothing', async () => {
+  let report = vi.spyOn(console, 'error').mockReturnValue()
+  await import('./index')
+  send({ type: 'arrive', from: '', isEnd: true }, sender)
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(set).not.toHaveBeenCalled()
+  expect(report).not.toHaveBeenCalled()
+})
+
 test('a muted site is not tracked until that is undone', async () => {
   await import('./index')
   send(message, sender)

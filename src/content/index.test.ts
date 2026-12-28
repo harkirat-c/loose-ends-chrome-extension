@@ -4,6 +4,7 @@ let sendMessage = vi.fn<(message: unknown) => Promise<void>>()
 let listeners: Record<string, (event: Event) => void>
 
 beforeEach(async () => {
+  vi.useRealTimers()
   vi.resetModules()
   sendMessage.mockReset().mockResolvedValue()
   vi.stubGlobal('chrome', { runtime: { sendMessage } })
@@ -110,6 +111,49 @@ test('a submit is for the link the form was listed under, even if the address ha
   await vi.waitFor(() => {
     expect(sendMessage).toHaveBeenLastCalledWith(submitted)
   })
+})
+
+function arrive() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  listeners['DOMContentLoaded']?.(new Event('DOMContentLoaded'))
+}
+
+/** jsdom has no record of how the page was loaded. */
+function stubLoad(prerendering = false) {
+  class Load {
+    type = 'navigate'
+    responseStatus = 200
+  }
+  vi.stubGlobal('PerformanceNavigationTiming', Load)
+  vi.stubGlobal('navigation', { activation: null })
+  vi.spyOn(performance, 'getEntriesByType').mockReturnValue([new Load() as unknown as PerformanceEntry])
+  Object.assign(Element.prototype, { checkVisibility: () => true })
+  Object.assign(document, { prerendering })
+}
+
+test('says how a page looks once it has had a moment to settle', () => {
+  stubLoad()
+  arrive()
+  expect(sendMessage).not.toHaveBeenCalled()
+  document.body.replaceChildren()
+  vi.runAllTimers()
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'arrive', from: '', isEnd: true })
+})
+
+test('says nothing about a page Chrome loads ahead of time', () => {
+  stubLoad(true)
+  arrive()
+  vi.runAllTimers()
+  expect(sendMessage).not.toHaveBeenCalled()
+})
+
+test('a form sent right after its page loaded is not settled by that same page', () => {
+  stubLoad()
+  arrive()
+  type('a', 'x')
+  submit()
+  vi.runAllTimers()
+  expect(sendMessage).toHaveBeenLastCalledWith(submitted)
 })
 
 test('reports a failure without what was typed', async () => {

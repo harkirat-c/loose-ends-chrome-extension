@@ -1,4 +1,4 @@
-import { isEnding, type Edit, type Ending, type Submit } from './entries'
+import { isEnding, type Arrival, type Edit, type Ending, type Submit } from './entries'
 import { cleanUrl } from './url'
 
 /** What a content script sends when a form is edited. It never includes what was typed. */
@@ -14,6 +14,9 @@ export type SubmitMessage = { type: 'submit'; url: string }
 
 /** What a content script sends when its page goes away. */
 export type LeaveMessage = { type: 'leave' }
+
+/** What a content script sends once its page has loaded. It names the site before it, not this page. */
+export type ArriveMessage = { type: 'arrive'; from: string; isEnd: boolean }
 
 /** What the panel can ask for. `start-again` replaces a damaged list, and `undo` a removal. */
 export type Command =
@@ -47,6 +50,15 @@ export function readSubmit(message: unknown, sender: Sender, at: number): Submit
   return partsOf(message).type === 'submit' && page ? { ...page, at } : undefined
 }
 
+/** Checks a message about a page that has loaded, or returns undefined if it isn't one. */
+export function readArrival(message: unknown, sender: Sender, at: number): Arrival | undefined {
+  let { type, from, isEnd } = partsOf(message)
+  let tab = sender.tab?.id
+  if (type !== 'arrive' || tab === undefined) return undefined
+  if (typeof from !== 'string' || typeof isEnd !== 'boolean') return undefined
+  return { tab, from, isEnd, at }
+}
+
 /** Gives the page a message is about, unless Chrome says that it came from another site. */
 function readPage(message: unknown, sender: Sender): { url: string; tab: number } | undefined {
   let { url } = partsOf(message)
@@ -78,7 +90,9 @@ export function readCommand(
   return undefined
 }
 
-function partsOf(message: unknown): Partial<Record<keyof EditMessage | 'as' | 'site', unknown>> {
+type Part = keyof EditMessage | keyof ArriveMessage | 'as' | 'site'
+
+function partsOf(message: unknown): Partial<Record<Part, unknown>> {
   return typeof message === 'object' && message !== null ? message : {}
 }
 

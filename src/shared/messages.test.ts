@@ -1,5 +1,12 @@
 import { expect, test } from 'vitest'
-import { readCommand, readEdit, readLeave, readSubmit, type Sender } from './messages'
+import {
+  readArrival,
+  readCommand,
+  readEdit,
+  readLeave,
+  readSubmit,
+  type Sender,
+} from './messages'
 
 let sender: Sender = { origin: 'https://example.com', tab: { id: 7 } }
 let message = { type: 'edit', url: 'https://example.com/apply', title: 'Apply', filled: 3 }
@@ -71,6 +78,30 @@ test('a submit message is refused if it is for another site or another kind of m
   expect(readSubmit(message, sender, 1000)).toBeUndefined()
   expect(readSubmit(null, sender, 1000)).toBeUndefined()
   expect(readSubmit({ type: 'submit', url: message.url }, { origin: 'https://example.com' }, 1)).toBeUndefined()
+})
+
+let arrive = { type: 'arrive', from: 'https://example.com', isEnd: true }
+
+test('an arrival gives the tab, the time and only the known parts', () => {
+  expect(readArrival({ ...arrive, url: 'x', tab: 9 }, sender, 1000)).toEqual({
+    tab: 7,
+    from: 'https://example.com',
+    isEnd: true,
+    at: 1000,
+  })
+})
+
+test.each([
+  null,
+  message,
+  { ...arrive, from: undefined },
+  { ...arrive, isEnd: 'yes' },
+])('%j is not an arrival', (other) => {
+  expect(readArrival(other, sender, 1000)).toBeUndefined()
+})
+
+test('an arrival from no tab is refused', () => {
+  expect(readArrival(arrive, { origin: 'https://example.com' }, 1000)).toBeUndefined()
 })
 
 test('a leave message gives the tab Chrome says it came from', () => {

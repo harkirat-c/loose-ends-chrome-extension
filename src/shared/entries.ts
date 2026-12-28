@@ -35,6 +35,19 @@ export type Edit = {
 
 export type Submit = { url: string; tab: number; at: number }
 
+/** A page that has loaded, which may be the answer to a submit. */
+export type Arrival = {
+  tab: number
+  /** The site whose page led to it. */
+  from: string
+  /** Whether it looks like the end, not an error or another form. */
+  isEnd: boolean
+  at: number
+}
+
+// After this long, the next page is more likely one you opened yourself.
+let answerTime = 60_000
+
 // One filled field is easily an accident or a stray click.
 let minFilled = 2
 
@@ -61,6 +74,21 @@ function clearForm(entries: Entries, entry: Entry, tab: number): Entries {
 export function recordSubmit(entries: Entries, { url, tab, at }: Submit): Entries {
   if (!entries.some((entry) => entry.url === url && !entry.removed)) return entries
   return entries.map((entry) => (entry.url === url ? { ...entry, submitted: { tab, at } } : entry))
+}
+
+/** Settles a submit: the form is done if the next page looks like the end, and stays listed if not. */
+export function recordArrival(entries: Entries, { tab, from, isEnd, at }: Arrival): Entries {
+  let isWaiting = ({ submitted }: Entry) => submitted?.tab === tab
+  if (!entries.some(isWaiting)) return entries
+
+  let isDone = ({ url, submitted }: Entry) =>
+    isEnd &&
+    submitted?.tab === tab &&
+    at - submitted.at <= answerTime &&
+    new URL(url).origin === from
+  return removeEntries(entries, isDone, 'done', at).map((entry) =>
+    isWaiting(entry) ? { ...entry, submitted: undefined } : entry,
+  )
 }
 
 export function leaveTab(entries: Entries, tab: number): Entries {
