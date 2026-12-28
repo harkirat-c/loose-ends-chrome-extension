@@ -2,9 +2,11 @@ import { expect, test } from 'vitest'
 import {
   canUndo,
   forgetRemoved,
+  isEntries,
   leaveAllTabs,
   leaveTab,
   recordEdit,
+  recordSubmit,
   removeEntries,
   undoMinutes,
   undoRemoval,
@@ -168,4 +170,42 @@ test('a form taken off is deleted for good once it is too late to undo', () => {
 
 test('a form still on the list has nothing to undo', () => {
   expect(canUndo(entry(), 1000)).toBe(false)
+})
+
+let submitted = { tab: 1, at: 5000 }
+
+test('a submitted form stays on the list, marked with where and when', () => {
+  let left = entry({ url: other, tabs: [] })
+  let entries = recordSubmit([entry(), left], { url, ...submitted })
+  expect(entries).toEqual([entry({ submitted }), left])
+  // The page goes away right after submitting, before its answer arrives.
+  expect(leaveTab(entries, 1)).toEqual([entry({ submitted, tabs: [] }), left])
+})
+
+test('submitting a form that is not on the list changes nothing', () => {
+  let entries = [entry()]
+  expect(recordSubmit(entries, { url: other, ...submitted })).toBe(entries)
+  let removed = removeEntry(entries, url, 'dismissed', 4000)
+  expect(recordSubmit(removed, { url, ...submitted })).toBe(removed)
+})
+
+test('editing a submitted form means it is not finished after all', () => {
+  let [edited] = recordEdit([entry({ submitted })], edit({ at: 6000 }))
+  expect(edited?.submitted).toBeUndefined()
+})
+
+test('restarting the browser forgets a submit, since the answer is lost', () => {
+  let entries = [entry({ tabs: [], submitted })]
+  expect(leaveAllTabs(entries)).toEqual([entry({ tabs: [] })])
+})
+
+test.each([
+  [undefined, true],
+  [submitted, true],
+  [null, false],
+  [true, false],
+  [{ tab: 1 }, false],
+  [{ tab: 1.5, at: 5000 }, false],
+])('%j saved as the submit: %s', (value, expected) => {
+  expect(isEntries([{ ...entry(), submitted: value }])).toBe(expected)
 })

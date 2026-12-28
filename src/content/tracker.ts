@@ -8,43 +8,56 @@ let sensitiveForms = new Set<FormKind>(['login', 'payment', 'code'])
 // Often enough to keep "how long ago" right, without a message for every key press.
 let resendAfter = 30_000
 
-/**
- * Returns a function to call with each field the user edits. It gives back how many fields are
- * filled in, or undefined if the edit should not be tracked.
- */
+/** Remembers which fields the user edits on this page. */
 export function createTracker() {
-  let edited = new Map<HTMLFormElement, Set<Field>>()
+  let started = new Map<HTMLFormElement, Set<Field>>()
   // Once sensitive, always sensitive: "Show password" turns a password into an ordinary text box.
   let skipped = new WeakSet<HTMLFormElement | Field>()
 
-  return (field: Field): number | undefined => {
+  /** Notes an edit. Gives back how many fields are filled, or undefined if it isn't tracked. */
+  function edited(field: Field): number | undefined {
     let form = field.form
     if (!form || skipped.has(form) || skipped.has(field)) return undefined
-    let fields = edited.get(form) ?? new Set()
+    let fields = started.get(form) ?? new Set()
 
     if (!fields.has(field)) {
       let kind = formKind(form)
       if (sensitiveForms.has(kind)) {
         skipped.add(form)
-        return edited.delete(form) ? mostFilled(edited) : undefined
+        return started.delete(form) ? mostFilled(started) : undefined
       }
       if (kind !== 'trackable') return undefined
       if (fieldKind(field) !== 'ordinary') {
         skipped.add(field)
         return undefined
       }
-      edited.set(form, fields.add(field))
+      started.set(form, fields.add(field))
     }
-    return mostFilled(edited)
+    return mostFilled(started)
   }
+
+  /** Whether a form is surely the one its page is listed for, since a page is listed only once. */
+  function isListed(form: HTMLFormElement): boolean {
+    if (skipped.has(form)) return false
+    // It may hold answers from an earlier visit, which the browser put back.
+    if (!started.has(form) && formKind(form) !== 'trackable') return false
+    let others = new Map([...started].filter(([other]) => other !== form))
+    return others.size === 0 || countFilled(started.get(form)) > mostFilled(others)
+  }
+
+  return { edited, isListed }
 }
 
 /** A page is one entry, so it reports the form that is furthest along. */
-function mostFilled(edited: Map<HTMLFormElement, Set<Field>>): number {
-  let counts = [...edited]
+function mostFilled(started: Map<HTMLFormElement, Set<Field>>): number {
+  let counts = [...started]
     .filter(([form]) => form.isConnected)
-    .map(([, fields]) => [...fields].filter(isFilled).length)
+    .map(([, fields]) => countFilled(fields))
   return Math.max(0, ...counts)
+}
+
+function countFilled(fields = new Set<Field>()): number {
+  return [...fields].filter(isFilled).length
 }
 
 /** The only place a value is looked at, and only to see whether there is one. */

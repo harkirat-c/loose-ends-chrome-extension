@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { readCommand, readEdit, readLeave, type Sender } from './messages'
+import { readCommand, readEdit, readLeave, readSubmit, type Sender } from './messages'
 
 let sender: Sender = { origin: 'https://example.com', tab: { id: 7 } }
 let message = { type: 'edit', url: 'https://example.com/apply', title: 'Apply', filled: 3 }
@@ -58,6 +58,19 @@ test.each<[string, Sender]>([
   ['the extension itself', { origin: 'chrome-extension://abc', tab: { id: 7 } }],
 ])('refuses a sender with %s', (_, from) => {
   expect(readEdit(message, from, 1000)).toBeUndefined()
+})
+
+test('a submit message gives the cleaned page, the tab and the time', () => {
+  let submit = { type: 'submit', url: 'https://example.com/apply?email=jane@example.com', typed: 'x' }
+  expect(readSubmit(submit, sender, 1000)).toEqual({ url: 'https://example.com/apply', tab: 7, at: 1000 })
+})
+
+test('a submit message is refused if it is for another site or another kind of message', () => {
+  expect(readSubmit({ type: 'submit', url: 'https://bank.example/' }, sender, 1000)).toBeUndefined()
+  expect(readSubmit({ type: 'submit' }, sender, 1000)).toBeUndefined()
+  expect(readSubmit(message, sender, 1000)).toBeUndefined()
+  expect(readSubmit(null, sender, 1000)).toBeUndefined()
+  expect(readSubmit({ type: 'submit', url: message.url }, { origin: 'https://example.com' }, 1)).toBeUndefined()
 })
 
 test('a leave message gives the tab Chrome says it came from', () => {

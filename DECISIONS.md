@@ -57,3 +57,5 @@
 **Skip muted sites in the service worker, not on the page.** Telling the content script would mean letting it read the muted sites, and it runs inside pages that shouldn't see them. The cost is a few messages that are thrown away.
 
 **Always show muted sites, at the bottom of the panel.** A settings page was rejected because one short list doesn't need its own page. Hiding it behind a toggle was rejected because a site muted by mistake would be easy to forget. It only appears once a site is muted.
+
+**A submit is a clue, not proof.** Marking a form done as soon as it is submitted was rejected, because the server can still turn it down and you would lose track of it. So it is only marked as submitted, and stays listed. The page's own code runs first, since it may stop the submit and handle it itself.

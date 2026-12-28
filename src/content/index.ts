@@ -1,12 +1,14 @@
-import type { EditMessage, LeaveMessage } from '../shared/messages'
+import type { EditMessage, LeaveMessage, SubmitMessage } from '../shared/messages'
 import { isField } from './fields'
+import { opensHere } from './submit'
 import { createTracker, shouldSend, type Progress } from './tracker'
 
-let track = createTracker()
+let { edited, isListed } = createTracker()
 let last: Progress | undefined
 
 // Listening on the window first means a page can't stop the event before it gets here.
 addEventListener('input', onInput, { capture: true, passive: true })
+addEventListener('submit', onSubmit, { capture: true })
 addEventListener('pagehide', onLeave)
 
 function onInput(event: Event) {
@@ -14,13 +16,25 @@ function onInput(event: Event) {
   let field = event.composedPath()[0]
   // Scripts can fake typing. Only a real person starts a form.
   if (!event.isTrusted || !isField(field)) return
-  let filled = track(field)
+  let filled = edited(field)
   if (filled === undefined) return
 
   let next = { url: location.href, filled, at: Date.now() }
   if (!shouldSend(last, next)) return
   last = next
   send({ type: 'edit', url: next.url, title: document.title, filled })
+}
+
+function onSubmit(event: SubmitEvent) {
+  let form = event.composedPath()[0]
+  if (!event.isTrusted || !(form instanceof HTMLFormElement)) return
+  // Worked out now, because the page may clear the form or change its address next.
+  if (!isListed(form) || !opensHere(form, event.submitter)) return
+  let url = last?.url ?? location.href
+  // By then the page has had its turn, and may have stopped the submit to handle it itself.
+  setTimeout(() => {
+    if (!event.defaultPrevented) send({ type: 'submit', url })
+  })
 }
 
 function onLeave() {
@@ -30,7 +44,7 @@ function onLeave() {
   send({ type: 'leave' })
 }
 
-function send(message: EditMessage | LeaveMessage) {
+function send(message: EditMessage | SubmitMessage | LeaveMessage) {
   chrome.runtime.sendMessage(message).catch((error: unknown) => {
     console.error('Loose Ends could not update the list', error)
   })

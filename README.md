@@ -26,6 +26,8 @@ A service worker (`src/background`) makes the toolbar icon open the side panel (
 
 `src/content/tracker.ts` counts the fields you filled in. It looks at a value only to see whether it is empty, and it ignores typing faked by scripts. If a tracked form turns out to be a login, payment or code form, it is forgotten.
 
+When a form is submitted, `src/content/submit.ts` checks that its answer will load in the same tab. If so, the form is marked as submitted, but it stays on the list, because the submit may still fail.
+
 `src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
 
 `src/shared/entries.ts` holds the rules for the list. A form is added once two fields are filled, and the same page is listed once even if it is open in several tabs. Clearing the form removes it.
@@ -51,7 +53,7 @@ When something goes wrong, the panel says so. If the saved list is damaged, it o
 `src/shared/messages.ts` checks every message a page sends to the service worker. The site must match the one Chrome says the message came from, the link is cleaned, and only the known parts are kept. Commands that change the list, such as taking a form off it, are accepted only from the extension's own pages.
 
 ## Privacy
-For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. This stays in Chrome's local storage on your device. It also notes whether the last save failed, which Chrome forgets when it closes.
+For each unfinished form it saves the cleaned link, the page title, the number of fields filled, when you started and last edited it, and which tabs it is open in. If you submit it, it also saves when and in which tab. This stays in Chrome's local storage on your device. It also notes whether the last save failed, which Chrome forgets when it closes.
 
 Muted sites are saved by name, so they can be skipped. The content script still runs on them, but nothing it sends is saved.
 

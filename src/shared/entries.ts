@@ -9,6 +9,8 @@ export type Entry = {
   editedAt: number
   /** Tabs the form is still open in. Empty means the user has left it. */
   tabs: readonly number[]
+  /** Set once it is submitted, until it is known whether that worked. */
+  submitted?: { tab: number; at: number } | undefined
   /** Set once it is off the list. It is kept for a short while so that can be undone. */
   removed?: { as: Ending; at: number } | undefined
 }
@@ -31,6 +33,8 @@ export type Edit = {
   at: number
 }
 
+export type Submit = { url: string; tab: number; at: number }
+
 // One filled field is easily an accident or a stray click.
 let minFilled = 2
 
@@ -51,6 +55,12 @@ export function recordEdit(entries: Entries, edit: Edit): Entries {
 function clearForm(entries: Entries, entry: Entry, tab: number): Entries {
   if (entry.tabs.length > 1) return leaveTab(entries, tab)
   return entries.filter((other) => other !== entry)
+}
+
+/** Marks a form as submitted. It stays on the list, because that may still fail. */
+export function recordSubmit(entries: Entries, { url, tab, at }: Submit): Entries {
+  if (!entries.some((entry) => entry.url === url && !entry.removed)) return entries
+  return entries.map((entry) => (entry.url === url ? { ...entry, submitted: { tab, at } } : entry))
 }
 
 export function leaveTab(entries: Entries, tab: number): Entries {
@@ -85,10 +95,10 @@ export function forgetRemoved(entries: Entries, now: number): Entries {
   return kept.length === entries.length ? entries : kept
 }
 
-/** Tab IDs mean nothing after the browser restarts. */
+/** Tab IDs mean nothing after the browser restarts, so a submit can't be followed up either. */
 export function leaveAllTabs(entries: Entries): Entries {
-  if (entries.every((entry) => entry.tabs.length === 0)) return entries
-  return entries.map((entry) => ({ ...entry, tabs: [] }))
+  if (entries.every(({ tabs, submitted }) => tabs.length === 0 && !submitted)) return entries
+  return entries.map((entry) => ({ ...entry, tabs: [], submitted: undefined }))
 }
 
 /** Checks data read from storage, which an older version may have written. */
@@ -106,8 +116,15 @@ function isEntry(value: unknown): value is Entry {
     [entry.filled, entry.startedAt, entry.editedAt].every(Number.isFinite) &&
     Array.isArray(entry.tabs) &&
     entry.tabs.every(Number.isInteger) &&
+    (entry.submitted === undefined || isSubmitted(entry.submitted)) &&
     (entry.removed === undefined || isRemoval(entry.removed))
   )
+}
+
+function isSubmitted(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  let { tab, at } = value as { tab?: unknown; at?: unknown }
+  return Number.isInteger(tab) && Number.isFinite(at)
 }
 
 function isRemoval(value: unknown): boolean {

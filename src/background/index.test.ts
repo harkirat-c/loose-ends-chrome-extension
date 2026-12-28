@@ -195,6 +195,19 @@ test('the panel can take a form off the list and put it back', async () => {
   ])
 })
 
+test('a submitted form is kept, and marked as waiting for an answer', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1000)
+  await import('./index')
+  send(message, sender)
+  send({ type: 'submit', url: message.url }, sender)
+  send({ type: 'leave' }, sender)
+  await vi.waitFor(() => {
+    expect(saved.entries).toEqual([
+      expect.objectContaining({ url: message.url, tabs: [], submitted: { tab: 7, at: 1000 } }),
+    ])
+  })
+})
+
 test('a muted site is not tracked until that is undone', async () => {
   await import('./index')
   send(message, sender)

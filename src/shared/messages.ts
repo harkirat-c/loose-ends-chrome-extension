@@ -1,4 +1,4 @@
-import { isEnding, type Edit, type Ending } from './entries'
+import { isEnding, type Edit, type Ending, type Submit } from './entries'
 import { cleanUrl } from './url'
 
 /** What a content script sends when a form is edited. It never includes what was typed. */
@@ -8,6 +8,9 @@ export type EditMessage = {
   title: string
   filled: number
 }
+
+/** What a content script sends when the browser submits a form. */
+export type SubmitMessage = { type: 'submit'; url: string }
 
 /** What a content script sends when its page goes away. */
 export type LeaveMessage = { type: 'leave' }
@@ -31,15 +34,26 @@ let maxUrl = 2000
 
 /** Checks a message that crossed over from a web page, or returns undefined to refuse it. */
 export function readEdit(message: unknown, sender: Sender, at: number): Edit | undefined {
-  let { type, url, title, filled } = partsOf(message)
-  if (type !== 'edit' || typeof url !== 'string' || typeof title !== 'string') return undefined
+  let { type, title, filled } = partsOf(message)
+  let page = readPage(message, sender)
+  if (type !== 'edit' || !page || typeof title !== 'string') return undefined
   if (typeof filled !== 'number' || !Number.isInteger(filled) || filled < 0) return undefined
+  return { ...page, title: tidy(title), filled, at }
+}
 
+/** Checks a message about a submitted form, or returns undefined if it isn't one. */
+export function readSubmit(message: unknown, sender: Sender, at: number): Submit | undefined {
+  let page = readPage(message, sender)
+  return partsOf(message).type === 'submit' && page ? { ...page, at } : undefined
+}
+
+/** Gives the page a message is about, unless Chrome says that it came from another site. */
+function readPage(message: unknown, sender: Sender): { url: string; tab: number } | undefined {
+  let { url } = partsOf(message)
   let tab = sender.tab?.id
-  let link = cleanUrl(url)
+  let link = typeof url === 'string' ? cleanUrl(url) : undefined
   if (tab === undefined || !link || link.length > maxUrl) return undefined
-  if (new URL(link).origin !== sender.origin) return undefined
-  return { url: link, title: tidy(title), filled, tab, at }
+  return new URL(link).origin === sender.origin ? { url: link, tab } : undefined
 }
 
 /** Gives the tab whose page has gone, or undefined if this isn't a leave message. */

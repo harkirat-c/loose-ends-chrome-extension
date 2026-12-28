@@ -70,6 +70,48 @@ test('typing after coming back with the Back button is sent again', () => {
   expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'edit', filled: 1 }))
 })
 
+function submit(changes: { isTrusted?: boolean; defaultPrevented?: boolean } = {}) {
+  let form = document.querySelector('form')
+  let event = { isTrusted: true, defaultPrevented: false, submitter: null, composedPath: () => [form] }
+  listeners['submit']?.(Object.assign(event, changes) as unknown as Event)
+  return event
+}
+
+let submitted = { type: 'submit', url: location.href }
+
+test('says when you submit the form you filled in', async () => {
+  type('a', 'SECRET')
+  submit()
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith(submitted)
+  })
+})
+
+test('waits for the page to have its say before counting a submit', async () => {
+  type('a', 'x')
+  let event = submit()
+  event.defaultPrevented = true
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('ignores a submit event faked by a script', async () => {
+  type('a', 'x')
+  submit({ isTrusted: false })
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sendMessage).not.toHaveBeenCalledWith(submitted)
+})
+
+test('a submit is for the link the form was listed under, even if the address has changed', async () => {
+  type('a', 'x')
+  history.pushState(null, '', '/sending')
+  submit()
+  history.back()
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenLastCalledWith(submitted)
+  })
+})
+
 test('reports a failure without what was typed', async () => {
   let error = new Error('no connection')
   let report = vi.spyOn(console, 'error').mockReturnValue()

@@ -1,5 +1,12 @@
-import { leaveAllTabs, leaveTab, recordEdit, removeEntries, undoRemoval } from './entries'
-import type { Edit, Ending, Entries } from './entries'
+import {
+  leaveAllTabs,
+  leaveTab,
+  recordEdit,
+  recordSubmit,
+  removeEntries,
+  undoRemoval,
+} from './entries'
+import type { Edit, Ending, Entries, Submit } from './entries'
 import { siteOf } from './url'
 
 /** Everything the extension saves. Kept together because muting a site changes both parts. */
@@ -12,6 +19,10 @@ export type Saved = {
 export function applyEdit(saved: Saved, edit: Edit): Saved {
   if (saved.muted.includes(siteOf(edit.url))) return saved
   return { ...saved, entries: recordEdit(saved.entries, edit) }
+}
+
+export function applySubmit(saved: Saved, submit: Submit): Saved {
+  return { ...saved, entries: recordSubmit(saved.entries, submit) }
 }
 
 export function applyLeave(saved: Saved, tab: number): Saved {

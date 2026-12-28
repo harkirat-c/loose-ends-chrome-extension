@@ -1,9 +1,17 @@
-import { readCommand, readEdit, readLeave, type Command, type Sender } from '../shared/messages'
+import {
+  readCommand,
+  readEdit,
+  readLeave,
+  readSubmit,
+  type Command,
+  type Sender,
+} from '../shared/messages'
 import {
   applyEdit,
   applyLeave,
   applyRemoval,
   applyRestart,
+  applySubmit,
   applyUndo,
   applyUnmute,
   type Saved,
@@ -49,8 +57,11 @@ function run(command: Command): Promise<boolean> {
 }
 
 function toChange(message: unknown, sender: Sender) {
-  let edit = readEdit(message, sender, Date.now())
+  let now = Date.now()
+  let edit = readEdit(message, sender, now)
   if (edit) return (saved: Saved) => applyEdit(saved, edit)
+  let submit = readSubmit(message, sender, now)
+  if (submit) return (saved: Saved) => applySubmit(saved, submit)
   let tab = readLeave(message, sender)
   if (tab !== undefined) return (saved: Saved) => applyLeave(saved, tab)
   return undefined
