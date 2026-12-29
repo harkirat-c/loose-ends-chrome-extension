@@ -1,3 +1,4 @@
+import { fieldKind, isField } from './fields'
 import { formKind, isStep, type FormKind } from './forms'
 import { controlsOf, formFor, partsOf, type Form } from './groups'
 
@@ -40,6 +41,11 @@ export function hasForm(): boolean {
 /** Whether a form is a step too short to be tracked, on a page with no other form it could be about. */
 export function isOnlyStep(form: Form): boolean {
   return isStep(form) && !hasTrackable()
+}
+
+/** Whether the page asks for a card, whatever else is in the same form. */
+export function hasPayment(): boolean {
+  return shownParts(fillable).some((part) => isField(part) && fieldKind(part) === 'payment')
 }
 
 function hasTrackable(): boolean {

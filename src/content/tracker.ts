@@ -154,7 +154,7 @@ export function createTracker() {
     return partsOf(form).some((part) => skipped.has(part))
   }
 
-  return { edited, passed, finished, forget, isListed, isShown, countAnswers }
+  return { edited, passed, finished, forget, isListed, isShown, mostFilled, countAnswers }
 }
 
 function isReal(form: Form): boolean {

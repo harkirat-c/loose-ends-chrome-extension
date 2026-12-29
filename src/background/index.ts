@@ -1,13 +1,4 @@
-import {
-  readArrival,
-  readCommand,
-  readEdit,
-  readFinish,
-  readLeave,
-  readSubmit,
-  type Command,
-  type Sender,
-} from '../shared/messages'
+import { readCommand, readLeave, readNote, type Command, type Sender } from '../shared/messages'
 import {
   applyArrival,
   applyEdit,
@@ -30,10 +21,10 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, answer) => {
     // Tells Chrome that the answer will come later.
     return true
   }
-  let change = toChange(message, sender)
+  // The top page is frame 0.
+  let isTaken = sender.frameId ? passOn(message, sender) : apply(message, sender)
   // The message itself is not logged, because it could hold something private.
-  if (change) void save(change)
-  else console.error('Ignored a message that did not look right')
+  if (!isTaken) console.error('Ignored a message that did not look right')
   return false
 })
 
@@ -52,6 +43,26 @@ chrome.sidePanel
   .setPanelBehavior({ openPanelOnActionClick: true })
   .catch(report('Could not make the toolbar icon open the side panel'))
 
+function apply(message: unknown, sender: Sender): boolean {
+  let change = toChange(message, sender)
+  if (change) void save(change)
+  return change !== undefined
+}
+
+/**
+ * Hands a message from a frame to the page around it. Only that page knows its own address, which
+ * is the one to list, and Chrome would need the `tabs` permission to tell it here.
+ */
+function passOn(message: unknown, sender: chrome.runtime.MessageSender): boolean {
+  let tab = sender.tab?.id
+  let note = readNote(message, { ...sender, tab: { id: sender.frameId } }, Date.now())
+  if (!note || tab === undefined) return false
+  chrome.tabs
+    .sendMessage(tab, note, { frameId: 0 })
+    .catch(report('Could not tell a page about a form in one of its frames'))
+  return true
+}
+
 function run(command: Command): Promise<boolean> {
   if (command.type === 'start-again') return deleteDamagedList()
   if (command.type === 'undo') return updateSaved(applyUndo)
@@ -61,18 +72,19 @@ function run(command: Command): Promise<boolean> {
 }
 
 function toChange(message: unknown, sender: Sender) {
-  let now = Date.now()
-  let edit = readEdit(message, sender, now)
-  if (edit) return (saved: Saved) => applyEdit(saved, edit)
-  let submit = readSubmit(message, sender, now)
-  if (submit) return (saved: Saved) => applySubmit(saved, submit)
-  let finish = readFinish(message, sender, now)
-  if (finish) return (saved: Saved) => applyFinish(saved, finish)
-  let arrival = readArrival(message, sender, now)
-  if (arrival) return (saved: Saved) => applyArrival(saved, arrival)
+  let note = readNote(message, sender, Date.now())
+  switch (note?.type) {
+    case 'edit':
+      return (saved: Saved) => applyEdit(saved, note)
+    case 'submit':
+      return (saved: Saved) => applySubmit(saved, note)
+    case 'finish':
+      return (saved: Saved) => applyFinish(saved, note)
+    case 'arrive':
+      return (saved: Saved) => applyArrival(saved, note)
+  }
   let tab = readLeave(message, sender)
-  if (tab !== undefined) return (saved: Saved) => applyLeave(saved, tab)
-  return undefined
+  return tab === undefined ? undefined : (saved: Saved) => applyLeave(saved, tab)
 }
 
 /** Saves a change nobody is waiting for. If that fails, the panel says so when it is next open. */

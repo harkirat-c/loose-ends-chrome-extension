@@ -25,5 +25,6 @@ let answerForms = {
 
 export default defineConfig({
   plugins: [answerForms],
-  server: { strictPort: true, fs: { allow: ['..'] } },
+  // By number, so the pages work both as `localhost` and as `127.0.0.1`.
+  server: { host: '127.0.0.1', strictPort: true, fs: { allow: ['..'] } },
 })

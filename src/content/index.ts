@@ -3,28 +3,37 @@ import type {
   EditMessage,
   FinishMessage,
   LeaveMessage,
+  Note,
+  PaymentMessage,
   SubmitMessage,
 } from '../shared/messages'
 import { cleanUrl } from '../shared/url'
-import { isField } from './fields'
+import { fieldKind, isField } from './fields'
 import { buttonText, isButton, saysClose, saysNext } from './forms'
+import { createFrames } from './frames'
 import { formFor, type Form } from './groups'
 import {
   cameFrom,
   hasError,
   hasForm,
+  hasPayment,
   isOnlyStep,
   lookOf,
-  looksFinished,
   watchLook,
   type Load,
+  type Look,
 } from './outcome'
 import { waitToSettle } from './settle'
 import { canReopen, closesDialog, formOf, sendsItself } from './submit'
 import { createTracker, shouldSend, type Progress } from './tracker'
 import { watch } from './watch'
 
-let { edited, passed, finished, forget, isListed, isShown, countAnswers } = createTracker()
+// A frame can't tell which page it is in, so that page reports the forms in its frames.
+let isFrame = parent !== window
+let frames = createFrames()
+
+let { edited, passed, finished, forget, isListed, isShown, mostFilled, countAnswers } =
+  createTracker()
 let last: Progress | undefined
 // The address the form on screen is listed under. An app may change it while the form stays.
 let page = location.href
@@ -69,20 +78,43 @@ addEventListener('DOMContentLoaded', () => {
   if (load) open({ load, source: cameFrom(), canReopen: load.redirectCount > 0, canEnd: true })
 })
 
+// The service worker has already checked these. A web page can't send any.
+if (!isFrame) chrome.runtime.onMessage.addListener(onFrame)
+
 function onInput(event: Event) {
   // Shadow DOM hides the real field from `event.target`.
   let field = event.composedPath()[0]
   // Scripts can fake typing. Only a real person starts a form.
   if (!event.isTrusted || !isField(field)) return
-  if (stopMoving && !isShown()) onMoved()
-  let filled = edited(field)
-  if (filled === undefined) return
+  if (isFrame && fieldKind(field) === 'payment') tellPayment()
+  if (stopMoving && !isFormShown()) onMoved()
+  if (edited(field) !== undefined) report()
+}
 
+/** A page is one entry, so it reports whichever form is furthest along, in a frame or not. */
+function report() {
+  let filled = frames.hasPayment() ? 0 : Math.max(mostFilled(), frames.filled())
+  if (!last && filled === 0) return
   let next = { url: page, filled, at: Date.now() }
   if (!shouldSend(last, next)) return
   last = next
   settle()
   send({ type: 'edit', url: next.url, title: document.title, filled })
+}
+
+/** A frame of this page has said something about a form in it. */
+function onFrame(note: Note) {
+  if (stopMoving && !isFormShown()) onMoved()
+  let isMain = frames.filled() > mostFilled()
+  let isFinished = frames.heard(note)
+  if (isFinished && isMain) finish()
+  // The same page may take the card for a form whose address is in a frame.
+  if (note.type === 'edit' && !hasPayment()) report()
+  if (note.type === 'payment' && last) report()
+}
+
+function isFormShown(): boolean {
+  return isShown() || frames.isShown()
 }
 
 function onSubmit(event: SubmitEvent) {
@@ -107,6 +139,7 @@ function onClick(event: Event) {
 
 /** A step may be too short to be tracked. Only the service worker knows if it is part of a form. */
 function mayBeListed(form: Form): boolean {
+  if (frames.filled() > mostFilled()) return false
   return isListed(form) || isOnlyStep(form)
 }
 
@@ -140,9 +173,13 @@ function onNavigate(event: NavigateEvent) {
 
 function onSent() {
   if (!sending) return
-  send({ type: 'finish', url: page })
   finished(sending.form)
   stopWatching()
+  finish()
+}
+
+function finish() {
+  send({ type: 'finish', url: page })
   // The next edit starts a new form, even if as many fields are filled.
   last = undefined
   showsForm = false
@@ -163,11 +200,16 @@ function onMove() {
   let isSame = cleanUrl(location.href) === cleanUrl(page)
   if (!isSame && (last || showsForm || sending)) {
     // Some apps only give the form a new address, so it isn't left until it goes.
-    stopMoving = watch(() => !isShown(), onMoved)
+    stopMoving = watch(() => !isFormShown(), onMoved)
     return
   }
-  if (!isSame) forget()
+  if (!isSame) forgetAll()
   page = location.href
+}
+
+function forgetAll() {
+  forget()
+  frames.forget()
 }
 
 /** The form has gone since the address changed. A press on its button may have led to a next step. */
@@ -178,7 +220,7 @@ function onMoved() {
   stopMoving?.()
   stopMoving = undefined
   stopWatching()
-  forget()
+  forgetAll()
   last = undefined
   lastTouch = undefined
   page = location.href
@@ -200,7 +242,7 @@ function onTouch(event: Event) {
   if (!event.isTrusted) return
   if (sending?.button && event.composedPath().includes(sending.button)) return
   if (sending?.looksSent()) onSent()
-  else if (stopMoving && !isShown()) onMoved()
+  else if (stopMoving && !isFormShown()) onMoved()
   stopWatching()
   lastTouch = 'elsewhere'
 }
@@ -213,7 +255,7 @@ function stopWatching() {
 function onLeave() {
   opening?.wait.leave()
   if (sending?.looksSent()) onSent()
-  else if (stopMoving && !isShown()) onMoved()
+  else if (stopMoving && !isFormShown()) onMoved()
   // The page moved on by itself after sending a form, so the next page settles it.
   else if (sending && !hasError()) sendSubmit(page, true)
   stopWatching()
@@ -224,7 +266,12 @@ function onLeave() {
 }
 
 function open(next: Opening) {
-  opening = { ...next, wait: waitToSettle(() => lookOf(next.load), settle) }
+  opening = { ...next, wait: waitToSettle(() => look(next.load), settle) }
+}
+
+/** A form in a frame is as much to go on with as one on the page. */
+function look(load: Load): Look {
+  return frames.hasForm() || frames.hasPayment() ? 'unfinished' : lookOf(load)
 }
 
 /**
@@ -238,14 +285,30 @@ function settle() {
   opening = undefined
   // Chrome may load a link ahead of time, while you are still on the page before it.
   if ('prerendering' in document && document.prerendering) return
-  showsForm = hasForm()
+  showsForm = hasForm() || frames.hasForm()
+  if (isFrame && hasPayment()) tellPayment()
+  // Most frames hold no form and follow no other, such as adverts.
+  if (isFrame && !showsForm && !before && !followsFrame(source)) return
   // Sent only now, so that a later page is never taken for the answer.
   if (before) {
     sendSubmit(before, true)
     send({ type: 'leave' })
   }
-  let isEnd = canEnd && looksFinished(load)
+  let isEnd = canEnd && look(load) !== 'unfinished'
   send({ type: 'arrive', url: page, ...source, isEnd, hasForm: showsForm, canReopen })
+}
+
+/** Whether another page was in this frame before, rather than the page around it opening this one. */
+function followsFrame({ from, visit }: ReturnType<typeof cameFrom>): boolean {
+  return visit !== undefined || (from !== '' && from !== location.ancestorOrigins[0])
+}
+
+let toldPayment = false
+
+function tellPayment() {
+  if (toldPayment) return
+  toldPayment = true
+  send({ type: 'payment' })
 }
 
 // An app's own page has no load of its own to go wrong. What it shows still counts.
@@ -260,9 +323,19 @@ function sendSubmit(url: string, opens: boolean) {
   send({ type: 'submit', url, visit: navigation.currentEntry?.id, canReopen: opens })
 }
 
-type Message = EditMessage | SubmitMessage | FinishMessage | LeaveMessage | ArriveMessage
+type Message =
+  | EditMessage
+  | SubmitMessage
+  | FinishMessage
+  | LeaveMessage
+  | ArriveMessage
+  | PaymentMessage
 
 function send(message: Message) {
+  // The page around a frame says when it goes, and can see for itself if the frame does.
+  if (isFrame && message.type === 'leave') return
+  // A sandboxed frame hides its site, so the service worker would refuse this.
+  if (origin === 'null') return
   chrome.runtime.sendMessage(message).catch((error: unknown) => {
     console.error('Loose Ends could not update the list', error)
   })

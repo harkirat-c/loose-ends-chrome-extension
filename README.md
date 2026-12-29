@@ -42,6 +42,8 @@ Many sites send a form with their own JavaScript instead, so no new page loads. 
 
 Some apps change the address without loading a page. If your form is still on screen, nothing changes. If it goes after you pressed one of its buttons, the new address is treated like a page that has loaded: a form there is the next step, and after a button that sends or continues, a page that looks like the end finishes it. If it goes for any other reason, such as a link or the Back button, you have left it.
 
+Many sites show a form from another site in a frame, such as a job application. The script runs in frames too, and the service worker passes what they say to the page around them. `src/content/frames.ts` follows those forms there, and the page lists them under its own title and address. If a frame asks for a card, the whole page is skipped as a checkout.
+
 `src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
 
 `src/shared/entries.ts` holds the rules for the list. A form is added once two fields are filled, and the same page is listed once even if it is open in several tabs. Clearing the form removes it.
@@ -73,7 +75,7 @@ Muted sites are saved by name, so they can be skipped. The content script still 
 
 A form you mark done, dismiss or mute can be brought back for ten minutes. After that it is deleted the next time you edit a form, close a tab, take off another form or start Chrome.
 
-Every page also tells the service worker that it has loaded, so a submit can be settled. That message holds its link, the site and visit before it, and whether it looks finished or shows a form. None of it is saved unless a submit was waiting.
+Every page also tells the service worker that it has loaded, so a submit can be settled. That message holds its link, the site and visit before it, and whether it looks finished or shows a form. None of it is saved unless a submit was waiting. A frame does this only if it shows a form, asks for a card or had another page before. Its address is never saved, only kept in memory by the page around it.
 
 While a site is sending a form, it also notices that you clicked or pressed a key, but never looks at which key.
 
@@ -85,7 +87,7 @@ It never saves or logs what you type, and it makes no network requests. Chrome c
 |---|---|
 | `sidePanel` | Show the panel |
 | `storage` | Save the list on this device |
-| Runs on all `http` and `https` pages | Forms can be anywhere, so it has to be able to notice one on any site. Chrome words this as "Read and change all your data on all websites" |
+| Runs on all `http` and `https` pages | Forms can be anywhere, so it has to be able to notice one on any site, including in frames. Chrome words this as "Read and change all your data on all websites" |
 
 ## Credits
 The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) under the SIL Open Font License. It is bundled in `public/fonts`, so nothing loads from the web.
@@ -115,7 +117,10 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 - A page about errors, or one that shows an unrelated error, keeps a sent form listed.
 - Tabs that were open before you installed the extension aren't tracked until you reload them.
 - If you leave a form and come back, only the fields you edit after coming back are counted.
-- Forms inside iframes aren't tracked.
+- Jumping back to a form in a frame opens the page around it, so a form with several steps may start from the first.
+- If sending a form in a frame moves the whole page on, instead of just the frame, the form stays listed.
+- Forms in sandboxed frames that hide their site, or in frames with no address of their own, aren't tracked.
+- If a frame on a page asks for a card, no form on that page is tracked, even one that has nothing to do with paying.
 - Page titles are saved as they are, so a title that contains personal info would be too.
 - Sensitive fields with no type or autofill hint are recognised by English names and labels only. The same goes for form buttons.
 - Some short sign-up forms look the same as logins, so they are skipped.

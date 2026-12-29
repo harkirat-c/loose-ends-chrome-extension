@@ -5,6 +5,7 @@ import {
   readEdit,
   readFinish,
   readLeave,
+  readNote,
   readSubmit,
   type Sender,
 } from './messages'
@@ -191,4 +192,15 @@ test.each([
   { type: 'unmute', site: 1 },
 ])('%j is not a command, even from the panel', (other) => {
   expect(readCommand(other, panel, 'abc')).toBeUndefined()
+})
+
+test('a message about a form keeps its type, and one from the extension or a leave is refused', () => {
+  expect(readNote(message, sender, 1000)).toMatchObject({ type: 'edit', filled: 3, tab: 7 })
+  expect(readNote(arrive, sender, 1000)).toMatchObject({ type: 'arrive', isEnd: true })
+  expect(readNote({ type: 'submit', url: message.url }, sender, 1000)).toMatchObject({ type: 'submit' })
+  expect(readNote({ type: 'finish', url: message.url }, sender, 1000)).toMatchObject({ type: 'finish' })
+  expect(readNote({ type: 'payment', card: '4242' }, sender, 1000)).toEqual({ type: 'payment' })
+  for (let other of [{ type: 'leave' }, null, commands[0]]) {
+    expect(readNote(other, sender, 1000)).toBeUndefined()
+  }
 })

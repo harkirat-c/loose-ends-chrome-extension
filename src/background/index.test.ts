@@ -9,6 +9,7 @@ type Listener = (
 let setPanelBehavior = vi.fn<typeof chrome.sidePanel.setPanelBehavior>()
 let setAccessLevel = vi.fn<(options: { accessLevel: string }) => Promise<void>>()
 let set = vi.fn<(items: { entries: unknown }) => Promise<void>>()
+let tellTab = vi.fn<(tab: number, note: unknown, to: { frameId: number }) => Promise<void>>()
 let listen: Listener
 let session: { saveFailed?: boolean }
 let closeTab: (tab: number) => void
@@ -21,6 +22,7 @@ beforeEach(() => {
   session = {}
   setPanelBehavior.mockReset().mockResolvedValue()
   setAccessLevel.mockReset().mockResolvedValue()
+  tellTab.mockReset().mockResolvedValue()
   set.mockReset().mockImplementation((items) => {
     saved = items
     return Promise.resolve()
@@ -31,7 +33,10 @@ beforeEach(() => {
       onMessage: { addListener: (listener: Listener) => (listen = listener) },
       onStartup: { addListener: (listener: typeof startBrowser) => (startBrowser = listener) },
     },
-    tabs: { onRemoved: { addListener: (listener: typeof closeTab) => (closeTab = listener) } },
+    tabs: {
+      onRemoved: { addListener: (listener: typeof closeTab) => (closeTab = listener) },
+      sendMessage: tellTab,
+    },
     sidePanel: { setPanelBehavior },
     storage: {
       local: {
@@ -356,6 +361,43 @@ test.each([
   let report = vi.spyOn(console, 'error').mockReturnValue()
   setUp.mockRejectedValue(error)
   await import('./index')
+  await vi.waitFor(() => {
+    expect(report).toHaveBeenCalledWith(expect.any(String), error)
+  })
+})
+
+let inFrame = { ...sender, origin: 'https://jobs.example', frameId: 3 } as typeof sender
+let frameEdit = { ...message, url: 'https://jobs.example/1?email=jane@example.com' }
+
+test('a message from a frame is checked, then passed to the page around it instead of saved', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1000)
+  await import('./index')
+  send({ ...frameEdit, typed: 'secret' }, inFrame)
+  expect(tellTab).toHaveBeenCalledExactlyOnceWith(
+    7,
+    { type: 'edit', url: 'https://jobs.example/1', title: 'Apply', filled: 3, tab: 3, at: 1000 },
+    { frameId: 0 },
+  )
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(set).not.toHaveBeenCalled()
+})
+
+test('a frame cannot speak for another site, or say that the page has gone', async () => {
+  let report = vi.spyOn(console, 'error').mockReturnValue()
+  await import('./index')
+  send(message, inFrame)
+  send({ type: 'leave' }, inFrame)
+  expect(report).toHaveBeenCalledTimes(2)
+  expect(tellTab).not.toHaveBeenCalled()
+  expect(set).not.toHaveBeenCalled()
+})
+
+test('a page that could not be told about its frame is reported', async () => {
+  let error = new Error('no connection')
+  let report = vi.spyOn(console, 'error').mockReturnValue()
+  tellTab.mockRejectedValue(error)
+  await import('./index')
+  send(frameEdit, inFrame)
   await vi.waitFor(() => {
     expect(report).toHaveBeenCalledWith(expect.any(String), error)
   })

@@ -91,3 +91,9 @@
 **In an app, a form is left when it goes, not when the address changes.** Trusting the address alone was rejected, because apps also change it to save a draft or open a pop-up over the form.
 
 **Treat an app's new address like a page load.** Separate rules for apps were rejected, because the same questions apply: is there another form, an error or nothing left to do? Only the press just before counts, so clicking a link never finishes a form.
+
+**List a form in a frame under the page around it.** Listing the frame's own address was rejected, because you would see a site you never chose to visit, and the form may not work outside its page.
+
+**The page speaks for its frames.** The service worker can't see a page's address without the `tabs` permission, and `postMessage` was rejected because the page could read or fake it. So the worker checks what a frame says and hands it to our script in the page around it.
+
+**A card in a frame makes the whole page a checkout.** Checkouts often put only the card in a frame, so the page looks like an ordinary address form. Working out which form the card belongs to was rejected, because a wrong guess would list a payment.

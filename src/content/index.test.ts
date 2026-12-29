@@ -1,13 +1,18 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import type { Note } from '../shared/messages'
 
 let sendMessage = vi.fn<(message: unknown) => Promise<void>>()
 let listeners: Record<string, (event: Event) => void>
+let tellPage: ((note: Note) => void) | undefined
 
 beforeEach(async () => {
   vi.useRealTimers()
   vi.resetModules()
   sendMessage.mockReset().mockResolvedValue()
-  vi.stubGlobal('chrome', { runtime: { sendMessage } })
+  vi.unstubAllGlobals()
+  tellPage = undefined
+  let onMessage = { addListener: (listener: typeof tellPage) => (tellPage = listener) }
+  vi.stubGlobal('chrome', { runtime: { sendMessage, onMessage } })
   // jsdom can't make trusted events, so the listener is called directly.
   listeners = {}
   vi.stubGlobal('addEventListener', (name: string, listener: (event: Event) => void) => {
@@ -668,4 +673,154 @@ test('a step you typed nothing in is left too', () => {
   document.body.replaceChildren('Home')
   vi.advanceTimersByTime(5000)
   expect(sent()).toEqual([{ type: 'leave' }])
+})
+
+/** Something a frame of this page has said, as the service worker passes it on. */
+function hear(type: 'edit' | 'submit' | 'finish' | 'arrive', changes: object = {}) {
+  let note = { type, url: 'https://jobs.example/1', tab: 3, at: Date.now(), ...changes }
+  tellPage?.(note as Note)
+}
+
+let formAppears = { from: 'https://apply.example', isEnd: false, hasForm: true, canReopen: false }
+
+test('a form in a frame is listed under the page around it', () => {
+  hear('edit', { filled: 1, title: 'Frame' })
+  expect(sendMessage).not.toHaveBeenCalled()
+  hear('edit', { filled: 2, title: 'Frame' })
+  expect(sent()).toEqual([{ type: 'edit', url: location.href, title: 'Apply', filled: 2 }])
+  leave()
+  expect(sent().at(-1)).toEqual({ type: 'leave' })
+})
+
+test('a page with forms inside and outside a frame reports the one furthest along', () => {
+  type('a', 'x')
+  hear('edit', { filled: 3 })
+  type('b', 'x')
+  expect(sent().map((message) => (message as { filled: number }).filled)).toEqual([1, 3])
+})
+
+test('a form finished in a frame finishes the page, unless another form is further along', () => {
+  hear('edit', { filled: 3 })
+  type('a', 'x')
+  hear('finish')
+  expect(sent().at(-1)).toEqual({ type: 'finish', url: location.href })
+
+  sendMessage.mockClear()
+  type('a', 'x')
+  type('b', 'x')
+  hear('edit', { filled: 2 })
+  hear('finish')
+  expect(sent()).not.toContainEqual({ type: 'finish', url: location.href })
+})
+
+test('sending a short form does not finish a longer one in a frame', () => {
+  sendByScript()
+  hear('edit', { filled: 3 })
+  touch()
+  submit({ defaultPrevented: true })
+  document.body.replaceChildren('Thanks')
+  vi.advanceTimersByTime(5000)
+  expect(sent()).not.toContainEqual(expect.objectContaining({ type: 'finish' }))
+})
+
+test('a page is a checkout, and not tracked, once a frame in it asks for a card', () => {
+  type('a', 'x')
+  type('b', 'x')
+  tellPage?.({ type: 'payment' })
+  expect(sent().at(-1)).toMatchObject({ type: 'edit', filled: 0 })
+  sendMessage.mockClear()
+  type('a', '')
+  type('a', 'y')
+  hear('edit', { filled: 2 })
+  expect(sendMessage).not.toHaveBeenCalled()
+})
+
+test('an address in a frame is not tracked if the page around it asks for a card', () => {
+  let card = Object.assign(document.createElement('input'), { name: 'cardNumber' })
+  document.body.append(card)
+  hear('edit', { filled: 3 })
+  expect(sendMessage).not.toHaveBeenCalled()
+})
+
+test('a next page is not the end if a frame in it shows a form', () => {
+  stubLoad()
+  document.body.replaceChildren(document.createElement('iframe'), 'Your application')
+  arrive()
+  vi.advanceTimersByTime(1000)
+  hear('arrive', formAppears)
+  vi.advanceTimersByTime(5000)
+  expect(sent()).toEqual([expect.objectContaining({ type: 'arrive', isEnd: false, hasForm: true })])
+})
+
+test('a form in a frame is left once an app shows another page around it', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  let frame = Object.assign(document.createElement('iframe'), { tabIndex: 0 })
+  document.body.replaceChildren(frame)
+  frame.focus()
+  hear('edit', { filled: 2 })
+  sendMessage.mockClear()
+  go('/elsewhere')
+  vi.advanceTimersByTime(5000)
+  expect(sent()).toEqual([])
+  frame.remove()
+  vi.advanceTimersByTime(3000)
+  expect(sent()).toEqual([{ type: 'leave' }])
+})
+
+/** Starts the script again as it runs in a frame. */
+async function startInFrame() {
+  vi.resetModules()
+  vi.stubGlobal('parent', {})
+  Object.defineProperty(location, 'ancestorOrigins', { configurable: true, value: ['https://careers.example'] })
+  tellPage = undefined
+  await import('./index')
+}
+
+test('a frame says what happens in it, but leaves going away to the page around it', async () => {
+  await startInFrame()
+  expect(tellPage).toBeUndefined()
+  type('a', 'SECRET')
+  leave()
+  expect(sent()).toEqual([expect.objectContaining({ type: 'edit', filled: 1 })])
+})
+
+test('a frame says how it looks only if it shows a form or follows another page', async () => {
+  await startInFrame()
+  stubLoad()
+  document.body.replaceChildren('An advert')
+  arrive()
+  vi.advanceTimersByTime(5000)
+  expect(sendMessage).not.toHaveBeenCalled()
+
+  document.body.replaceChildren(step('a', 'b'))
+  arrive()
+  vi.advanceTimersByTime(5000)
+  expect(sent()).toEqual([expect.objectContaining({ type: 'arrive', hasForm: true })])
+
+  sendMessage.mockClear()
+  document.body.replaceChildren('Thanks')
+  Object.assign(navigation, { activation: { from: { id: 'visit-1' } } })
+  arrive()
+  vi.advanceTimersByTime(5000)
+  expect(sent()).toEqual([expect.objectContaining({ type: 'arrive', visit: 'visit-1', isEnd: true })])
+})
+
+test('a frame that asks for a card says only that, and only once', async () => {
+  await startInFrame()
+  stubLoad()
+  let card = document.createElement('form')
+  card.append(Object.assign(document.createElement('input'), { name: 'cardNumber' }))
+  document.body.replaceChildren(card)
+  arrive()
+  vi.advanceTimersByTime(5000)
+  type('cardNumber', '4242')
+  type('cardNumber', '42424')
+  expect(sent()).toEqual([{ type: 'payment' }])
+})
+
+test('a sandboxed frame says nothing, because its site is unknown', async () => {
+  await startInFrame()
+  vi.stubGlobal('origin', 'null')
+  type('a', 'x')
+  expect(sendMessage).not.toHaveBeenCalled()
 })

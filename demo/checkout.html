@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Your order</title>
+    <link rel="stylesheet" href="/demo.css" />
+  </head>
+  <body>
+    <h1>Your order</h1>
+    <p>Only the card is in a frame, as on many shops. Nothing here should be tracked.</p>
+    <main>
+      <form method="post" action="/thanks.html">
+        <label>Name <input name="name" /></label>
+        <label>Address <input name="address" /></label>
+        <iframe title="Card" src="http://127.0.0.1:5173/card.html"></iframe>
+        <button>Continue</button>
+      </form>
+    </main>
+  </body>
+</html>

@@ -42,6 +42,17 @@ export type ArriveMessage = {
   canReopen: boolean
 }
 
+/** What a frame sends when it asks for a card, so that the page around it isn't tracked either. */
+export type PaymentMessage = { type: 'payment' }
+
+/** A checked message about a form. For one in a frame, `tab` is the frame's ID. */
+export type Note =
+  | ({ type: 'edit' } & Edit)
+  | ({ type: 'submit' } & Submit)
+  | ({ type: 'finish' } & Finish)
+  | ({ type: 'arrive' } & Arrival)
+  | PaymentMessage
+
 /** What the panel can ask for. `start-again` replaces a damaged list, and `undo` a removal. */
 export type Command =
   | { type: 'start-again' }
@@ -58,6 +69,19 @@ export type Sender = {
 let maxTitle = 200
 // Browsers and servers rarely accept longer links than this.
 let maxUrl = 2000
+
+/** Checks a message about a form, or returns undefined to refuse it. */
+export function readNote(message: unknown, sender: Sender, at: number): Note | undefined {
+  let edit = readEdit(message, sender, at)
+  if (edit) return { type: 'edit', ...edit }
+  let submit = readSubmit(message, sender, at)
+  if (submit) return { type: 'submit', ...submit }
+  let finish = readFinish(message, sender, at)
+  if (finish) return { type: 'finish', ...finish }
+  let arrival = readArrival(message, sender, at)
+  if (arrival) return { type: 'arrive', ...arrival }
+  return partsOf(message).type === 'payment' ? { type: 'payment' } : undefined
+}
 
 /** Checks a message that crossed over from a web page, or returns undefined to refuse it. */
 export function readEdit(message: unknown, sender: Sender, at: number): Edit | undefined {
