@@ -87,3 +87,7 @@
 **A press on a button links two steps on one page.** Adding up every form that appears would mix a step with an unrelated pop-up. Recognising "Next" and "Back" by their words was rejected, because it would only work in English. So any button in the form counts, except ones such as "Cancel".
 
 **Give a page three seconds before calling it the end.** One second was too short for forms that load late, and waiting for the page to stop changing was rejected because adverts and clocks never do. A page that shows a form settles at once, and leaving a thank-you page early still counts.
+
+**In an app, a form is left when it goes, not when the address changes.** Trusting the address alone was rejected, because apps also change it to save a draft or open a pop-up over the form.
+
+**Treat an app's new address like a page load.** Separate rules for apps were rejected, because the same questions apply: is there another form, an error or nothing left to do? Only the press just before counts, so clicking a link never finishes a form.

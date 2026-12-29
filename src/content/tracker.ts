@@ -1,4 +1,3 @@
-import { cleanUrl } from '../shared/url'
 import { describe, fieldKind, isField, type Field } from './fields'
 import { formKind, type FormKind } from './forms'
 import { controlsOf, formFor, partsOf, type Form } from './groups'
@@ -26,11 +25,9 @@ export function createTracker() {
   // Many sites swap one step of a form for the next without loading a page.
   let left: Form | undefined
   let earlier = new WeakSet<Field>()
-  let page = cleanUrl(location.href)
 
   /** Notes an edit. Gives back how many fields are filled, or undefined if it isn't tracked. */
   function edited(field: Field): number | undefined {
-    checkPage()
     let form = formFor(field)
     if (!form || skipped.has(form) || skipped.has(field) || uncounted.has(field)) return undefined
     earlier.delete(field)
@@ -69,7 +66,6 @@ export function createTracker() {
 
   /** Notes that a button in a form was pressed, so what takes its place may be another step of it. */
   function passed(form: Form) {
-    checkPage()
     if (started.has(form)) left = form
   }
 
@@ -82,7 +78,6 @@ export function createTracker() {
 
   /** Whether a form is surely the one its page is listed for, since a page is listed only once. */
   function isListed(form: Form): boolean {
-    checkPage()
     if (isSkipped(form)) return false
     let kind = formKind(form)
     if (isNextStep(form) && (kind === 'trackable' || smallSteps.has(kind))) carryOver(form)
@@ -120,13 +115,18 @@ export function createTracker() {
     left = undefined
   }
 
-  /** An app may show another page without loading one, and then nothing carries over. */
-  function checkPage() {
-    let now = cleanUrl(location.href)
-    if (now === page) return
-    page = now
+  /** Forgets every answer, once an app shows another page. What was sensitive before still is. */
+  function forget() {
+    started.clear()
+    typed = new WeakSet()
     left = undefined
     earlier = new WeakSet()
+  }
+
+  /** Whether any field you filled in is still on screen. */
+  function isShown(): boolean {
+    let fields = [...started.values()].flatMap((answers) => [...answers.keys()])
+    return fields.some((field) => field.isConnected && field.checkVisibility())
   }
 
   /** A page is one entry, so it reports the form that is furthest along. */
@@ -154,7 +154,7 @@ export function createTracker() {
     return partsOf(form).some((part) => skipped.has(part))
   }
 
-  return { edited, passed, finished, isListed, countAnswers }
+  return { edited, passed, finished, forget, isListed, isShown, countAnswers }
 }
 
 function isReal(form: Form): boolean {

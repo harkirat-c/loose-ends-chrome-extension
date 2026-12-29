@@ -9,7 +9,6 @@ beforeEach(() => {
       return this.isConnected && !this.closest('[hidden]')
     },
   })
-  history.replaceState(null, '', '/apply')
 })
 
 function show(html: string, parent: Element = document.body) {
@@ -321,25 +320,48 @@ test('a login or payment that follows is skipped, and what came before is kept',
   }
 })
 
-test.each([
-  ['no button was pressed', () => undefined],
-  ['the address changed', () => { history.pushState(null, '', '/other') }],
-])('another form does not take over the answers if %s', (why, change) => {
-  let { edited, passed } = createTracker()
+test('another form does not take over the answers if no button was pressed', () => {
+  let { edited } = createTracker()
   show(contact)
   edited(type('a'))
   edited(type('b'))
-  if (why.startsWith('the address')) passed(findForm())
-  change()
   show(secondStep)
   expect(edited(type('x'))).toBe(1)
 })
 
-test('an address that differs only in what is never saved is still the same page', () => {
-  let { edited } = passFirstStep()
-  history.pushState(null, '', '/apply?sent=yes#top')
+test('nothing carries over once an app has gone to another page', () => {
+  let { edited, forget } = passFirstStep()
+  forget()
   show(secondStep)
-  expect(edited(type('x'))).toBe(3)
+  expect(edited(type('x'))).toBe(1)
+})
+
+test('a step that stays in the same form at a new address counts by itself', () => {
+  let { edited, forget } = passFirstStep(`<form>${'<input>'.repeat(2)}<input name="a"><input name="b"></form>`)
+  forget()
+  findForm().append(Object.assign(document.createElement('input'), { name: 'x' }))
+  expect(edited(type('x'))).toBe(1)
+})
+
+test('a login stays skipped after an app has gone to another page', () => {
+  show('<form><input name="email"><input name="p" type="password"><button>Log in</button></form>')
+  let { edited, forget } = createTracker()
+  edited(type('p'))
+  forget()
+  find('p').setAttribute('type', 'text')
+  expect(edited(type('p'))).toBeUndefined()
+})
+
+test('a form is shown as long as one of its answers is', () => {
+  show(contact)
+  let { edited, isShown } = createTracker()
+  expect(isShown()).toBe(false)
+  edited(type('a'))
+  edited(type('b'))
+  find('a').remove()
+  expect(isShown()).toBe(true)
+  findForm().hidden = true
+  expect(isShown()).toBe(false)
 })
 
 test('a new form after one that was sent starts afresh', () => {

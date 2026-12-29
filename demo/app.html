@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>App</title>
+    <link rel="stylesheet" href="/demo.css" />
+    <script type="module" src="/app.ts"></script>
+  </head>
+  <body>
+    <nav>
+      <a href="/app/home">App home</a>
+      <a href="/">Back to the test forms</a>
+    </nav>
+    <main></main>
+    <template id="home">
+      <section>
+        <h1>App home</h1>
+        <p><a href="/app/details">Start an application</a></p>
+      </section>
+    </template>
+    <template id="details">
+      <form>
+        <h1>Your details</h1>
+        <label>Name <input name="name" /></label>
+        <label>Email <input name="email" /></label>
+        <button type="button" value="draft">Save a draft</button>
+        <button value="job">Continue</button>
+      </form>
+    </template>
+    <template id="job">
+      <form>
+        <h1>Your last job</h1>
+        <label>Job title <input name="title" /></label>
+        <label>Employer <input name="employer" /></label>
+        <button type="button" value="details">Back</button>
+        <button value="check">Continue</button>
+      </form>
+    </template>
+    <template id="check">
+      <form>
+        <h1>Check your answers</h1>
+        <p>Your answers would be shown here.</p>
+        <button type="button" value="job">Back</button>
+        <button value="sent">Submit application</button>
+      </form>
+    </template>
+    <template id="sent">
+      <section>
+        <h1>Application sent</h1>
+        <p>Thanks, we will be in touch.</p>
+      </section>
+    </template>
+  </body>
+</html>

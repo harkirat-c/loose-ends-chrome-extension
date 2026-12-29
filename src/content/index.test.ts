@@ -489,3 +489,183 @@ test('a "Continue" button never finishes a form by itself', () => {
   vi.advanceTimersByTime(5000)
   expect(sendMessage).not.toHaveBeenCalledWith(finished)
 })
+
+/** Changes the address the way apps do, without loading a page. */
+function go(path: string) {
+  history.pushState(null, '', path)
+  listeners['currententrychange']?.(new Event('currententrychange'))
+}
+
+function press(text: string, submits = true) {
+  let button = Object.assign(document.createElement('button'), { textContent: text })
+  document.querySelector('form')?.append(button)
+  touch(button)
+  listeners['click']?.({ isTrusted: true, composedPath: () => [button] } as unknown as Event)
+  if (submits) submit({ defaultPrevented: true, submitter: button })
+}
+
+/** Fills in a form in an app that has an address for each of its pages. */
+function startInApp() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  go('/apply/1')
+  touch()
+  type('a', 'x')
+  type('b', 'x')
+  sendMessage.mockClear()
+}
+
+function sent() {
+  return sendMessage.mock.calls.map(([message]) => message)
+}
+
+let at = (path: string) => new URL(path, location.origin).href
+let nextStep: unknown[] = [
+  expect.objectContaining({ type: 'submit', url: at('/apply/1'), canReopen: true }),
+  { type: 'leave' },
+  expect.objectContaining({ type: 'arrive', url: at('/apply/2'), from: location.origin, isEnd: false, hasForm: true }),
+]
+
+test('a form is left once an app shows another page instead', () => {
+  startInApp()
+  touch()
+  go('/home')
+  document.body.replaceChildren('Home')
+  vi.advanceTimersByTime(60_000)
+  expect(sent()).toEqual([{ type: 'leave' }])
+})
+
+test('a form is still there if only its address changes', () => {
+  startInApp()
+  go('/apply/draft-7')
+  vi.advanceTimersByTime(60_000)
+  type('b', '')
+  expect(sent()).toEqual([
+    expect.objectContaining({ type: 'edit', url: at('/apply/1'), filled: 1 }),
+  ])
+})
+
+test('an address that differs only in what is never saved is still the same page', () => {
+  startInApp()
+  go('/apply/1?sent=yes#top')
+  document.body.replaceChildren('Saving')
+  vi.advanceTimersByTime(5000)
+  expect(sent()).toEqual([])
+})
+
+test.each([
+  ['Continue', true],
+  ['Weiter', false],
+])('after "%s" (submits: %s), a form at a new address is the next step', (text, submits) => {
+  startInApp()
+  press(text, submits)
+  go('/apply/2')
+  // Some apps draw the next page a little after they change the address.
+  vi.advanceTimersByTime(3000)
+  expect(sent()).toEqual([])
+  document.body.replaceChildren(step('c', 'd'))
+  vi.advanceTimersByTime(3000)
+  expect(sent()).toEqual(nextStep)
+  type('c', 'x')
+  expect(sent().at(-1)).toMatchObject({ type: 'edit', url: at('/apply/2'), filled: 1 })
+})
+
+test('typing in the next step right away counts there, not in the step before', () => {
+  startInApp()
+  press('Continue')
+  document.body.replaceChildren(step('c', 'd'))
+  go('/apply/2')
+  touch()
+  type('c', 'x')
+  expect(sent()).toEqual([
+    ...nextStep,
+    expect.objectContaining({ type: 'edit', url: at('/apply/2'), filled: 1 }),
+  ])
+})
+
+test('steps that stay in one form are counted apart when each has its own address', () => {
+  startInApp()
+  press('Continue')
+  document.querySelector('form')?.replaceChildren(...step('c', 'd').children)
+  go('/apply/2')
+  touch()
+  type('c', 'x')
+  expect(sent().at(-1)).toMatchObject({ type: 'edit', url: at('/apply/2'), filled: 1 })
+})
+
+test('after "Continue", a page in the app with nothing left to do is the end', () => {
+  startInApp()
+  press('Continue')
+  document.body.replaceChildren('Thanks')
+  go('/thanks')
+  vi.advanceTimersByTime(10_000)
+  expect(sent()).toHaveLength(3)
+  expect(sent().at(-1)).toMatchObject({ type: 'arrive', url: at('/thanks'), isEnd: true })
+})
+
+test('a form that was sent is finished if the app then goes to a thank-you page', () => {
+  startInApp()
+  press('Send')
+  document.body.replaceChildren('Thanks')
+  go('/thanks')
+  vi.advanceTimersByTime(60_000)
+  expect(sent()).toEqual([{ type: 'finish', url: at('/apply/1') }])
+})
+
+test('a button that says nothing about sending never finishes a form', () => {
+  startInApp()
+  press('Weiter', false)
+  document.body.replaceChildren('Home')
+  go('/home')
+  vi.advanceTimersByTime(10_000)
+  expect(sent()).toContainEqual({ type: 'leave' })
+  expect(sent()).not.toContainEqual(expect.objectContaining({ type: 'arrive', isEnd: true }))
+})
+
+test('going somewhere else while the next step loads does not finish a form', () => {
+  startInApp()
+  press('Continue')
+  document.body.replaceChildren()
+  go('/apply/2')
+  vi.advanceTimersByTime(4000)
+  touch()
+  go('/home')
+  document.body.replaceChildren('Home')
+  vi.advanceTimersByTime(10_000)
+  expect(sent()).toContainEqual({ type: 'leave' })
+  expect(sent()).not.toContainEqual(expect.objectContaining({ isEnd: true }))
+})
+
+test('going on from a thank-you page early still counts as finished', () => {
+  startInApp()
+  press('Continue')
+  document.body.replaceChildren('Thanks')
+  go('/thanks')
+  vi.advanceTimersByTime(3000)
+  touch()
+  go('/home')
+  expect(sent().at(-1)).toMatchObject({ type: 'arrive', url: at('/thanks'), isEnd: true })
+})
+
+test('closing the tab while the next step loads leaves the form', () => {
+  startInApp()
+  press('Continue')
+  document.body.replaceChildren()
+  go('/apply/2')
+  vi.advanceTimersByTime(4000)
+  leave()
+  expect(sent()).toEqual([{ type: 'leave' }])
+})
+
+test('a step you typed nothing in is left too', () => {
+  startInApp()
+  press('Continue')
+  document.body.replaceChildren(step('c', 'd'))
+  go('/apply/2')
+  vi.advanceTimersByTime(5000)
+  sendMessage.mockClear()
+  touch()
+  go('/home')
+  document.body.replaceChildren('Home')
+  vi.advanceTimersByTime(5000)
+  expect(sent()).toEqual([{ type: 'leave' }])
+})

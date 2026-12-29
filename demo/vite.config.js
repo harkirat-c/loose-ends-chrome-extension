@@ -6,6 +6,8 @@ let answerForms = {
   name: 'answer-forms',
   configureServer(server) {
     server.middlewares.use((request, response, next) => {
+      // An app answers every one of its addresses with the same page.
+      if (request.url.startsWith('/app/')) request.url = '/app.html'
       if (request.method !== 'POST') return next()
       if (request.url === '/broken') return response.writeHead(500).end('The server broke')
       let page = pages[request.url]

@@ -40,6 +40,8 @@ Many sites swap one step for the next without loading a page. If you pressed a b
 
 Many sites send a form with their own JavaScript instead, so no new page loads. It may start with a submit, or only with a click on a button that says something like "Send". `src/content/watch.ts` then checks the form every second for up to a minute. The form is marked done once it has gone or been emptied, with no error, spinner or new form in its place. If you click or type something else first, it stops watching, because closing a dialog would look the same. If the page moves on by itself, the next page settles it as above.
 
+Some apps change the address without loading a page. If your form is still on screen, nothing changes. If it goes after you pressed one of its buttons, the new address is treated like a page that has loaded: a form there is the next step, and after a button that sends or continues, a page that looks like the end finishes it. If it goes for any other reason, such as a link or the Back button, you have left it.
+
 `src/shared/url.ts` cleans a page's address before it is saved. It keeps the site and path, plus short IDs under known names such as `jobId`, and hashes that look like app routes such as `#/apply/step-2`. Everything else in the query string and hash is dropped.
 
 `src/shared/entries.ts` holds the rules for the list. A form is added once two fields are filled, and the same page is listed once even if it is open in several tabs. Clearing the form removes it.
@@ -100,6 +102,9 @@ The panel uses [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Gro
 - A step with fewer than two fields is recognised by English button words such as "Continue" or "Submit". In other languages it is taken as the end, and the form is marked done too early. Undo brings it back.
 - A thank-you page with its own "Send" or "Submit" button, such as one asking for feedback, keeps the form listed.
 - A page with loose fields and such a button may be listed even if it isn't a form, such as a settings page. You can dismiss it or mute the site.
+- If an app only gives your form a new address, such as one for a saved draft, the item keeps its first link. Coming back at the new address makes a second item.
+- When you leave a form inside an app, it can take about two seconds to be listed.
+- If a button in a form opens an unrelated form in the same app, that counts as its next step.
 - Steps that change without a click on a real button, such as a link or pressing Enter with no submit, aren't added together. The form may leave the list until you fill in two more fields.
 - A form that a site sends itself from a "Continue" button stays listed if no new page loads.
 - If you go back a step and pick a different radio button, that question may be counted twice.

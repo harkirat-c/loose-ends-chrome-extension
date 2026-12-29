@@ -1,7 +1,7 @@
 import { formKind, isStep, type FormKind } from './forms'
 import { controlsOf, formFor, partsOf, type Form } from './groups'
 
-type Load = Pick<PerformanceNavigationTiming, 'type' | 'responseStatus'>
+export type Load = Pick<PerformanceNavigationTiming, 'type' | 'responseStatus'>
 
 // Any of these means there is more to do. Searches and one-field newsletter forms are on every page.
 let unfinished = new Set<FormKind>(['trackable', 'widget', 'login', 'payment', 'code'])
